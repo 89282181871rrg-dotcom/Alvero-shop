@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
-import { categories, products, productById } from '../src/data/products.js';
+import { categories, products, productById, railProducts, featuredProducts, priceLabel, imageSize } from '../src/data/products.js';
+import { SWING_LIMIT, atRest, createSwing, pushSwing, stepSwing } from '../src/js/hanger.js';
 
 const storage = new Map();
 globalThis.localStorage = {
@@ -11,16 +12,25 @@ globalThis.window = { dispatchEvent() {} };
 globalThis.Event = class {};
 const { addToCart, changeQuantity, readCart, cartCount } = await import('../src/js/cart.js');
 
+// Каталог: уникальные id, непустые категории, у каждой вещи есть картинка и её размеры.
 assert.equal(new Set(products.map((product) => product.id)).size, products.length);
 for (const category of categories) {
   const count = products.filter((product) => product.category === category.id).length;
-  assert.ok(count >= 2 && count <= 3, `${category.label}: ${count} products`);
+  assert.ok(count >= 2, `${category.label}: ${count} products`);
 }
-assert.ok(products.filter((product) => product.rail).length >= 4);
 for (const product of products) {
   assert.equal(productById(product.id), product);
+  assert.ok(categories.some((category) => category.id === product.category), `${product.id}: category`);
+  assert.ok(product.sizes.length > 0, `${product.id}: sizes`);
+  assert.equal(imageSize(product).length, 2, `${product.id}: image size`);
   await access(new URL(`../assets/images/${product.image}`, import.meta.url));
 }
+assert.ok(railProducts.length >= 4 && railProducts.every(Boolean));
+assert.ok(featuredProducts.length === 4 && featuredProducts.every(Boolean));
+assert.equal(priceLabel({ price: null }), 'Цена по запросу');
+assert.match(priceLabel({ price: 4500 }), /^4\s500 ₽$/);
+
+// Корзина.
 addToCart(products[0], products[0].sizes[0]);
 addToCart(products[0], products[0].sizes[0]);
 assert.equal(cartCount(), 2);
@@ -28,4 +38,42 @@ changeQuantity(products[0].id, products[0].sizes[0], -1);
 assert.equal(readCart()[0].quantity, 1);
 changeQuantity(products[0].id, products[0].sizes[0], -1);
 assert.equal(readCart().length, 0);
-console.log('Catalog assets and cart: OK');
+
+// Вешалка: после толчка вещь качается в обе стороны и сама успокаивается.
+const run = (swing, seconds, visit = () => {}) => {
+  for (let time = 0; time < seconds; time += 1 / 60) visit(stepSwing(swing, 1 / 60));
+};
+const pushed = pushSwing(createSwing(), 80, 120);
+let left = 0;
+let right = 0;
+run(pushed, 3, ({ angle }) => {
+  left = Math.min(left, angle);
+  right = Math.max(right, angle);
+});
+assert.ok(right > 5 && left < -2, `swing range ${left.toFixed(1)}..${right.toFixed(1)}`);
+assert.ok(right < SWING_LIMIT);
+run(pushed, 20);
+assert.ok(atRest(pushed), 'pushed hanger comes to rest');
+
+// Пока вещь держат, она идёт за рукой и не уходит за упор; отпустили — возвращается.
+const held = createSwing();
+held.target = 20;
+run(held, 1);
+assert.ok(Math.abs(held.angle - 20) < 0.5, `held at ${held.angle.toFixed(2)}`);
+assert.ok(!atRest(held));
+held.target = 90;
+run(held, 1, ({ angle }) => assert.ok(Math.abs(angle) <= SWING_LIMIT));
+held.target = null;
+run(held, 20);
+assert.ok(atRest(held), 'released hanger comes to rest');
+
+// Длинная вещь качается медленнее короткой.
+const firstReturn = (frequency) => {
+  const swing = pushSwing(createSwing(frequency), 60);
+  let time = 0;
+  do { stepSwing(swing, 1 / 240); time += 1 / 240; } while (swing.angle > 0);
+  return time;
+};
+assert.ok(firstReturn(0.65) > firstReturn(1.2));
+
+console.log('Catalog assets, cart and hanger physics: OK');

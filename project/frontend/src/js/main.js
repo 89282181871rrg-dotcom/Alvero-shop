@@ -1,5 +1,6 @@
-import { categories, products, productById, money, imageUrl } from '../data/products.js';
+import { categories, products, productById, railProducts, featuredProducts, money, priceLabel, imageUrl, imageSize } from '../data/products.js';
 import { addToCart, cartCount, changeQuantity, readCart } from './cart.js';
+import { bindHangers, motionAllowed, nudge } from './hanger.js';
 
 const app = document.querySelector('#app');
 const icon = (name) => {
@@ -22,6 +23,9 @@ function route() {
   return { page: parts[0] || 'home', detail: parts[1] || '' };
 }
 
+const categoryLabel = (product) => categories.find((category) => category.id === product.category).label;
+const counter = (index, total) => `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+
 function header(page) {
   return `<header class="site-header"><div class="header-inner">
     <button class="icon-button menu-button" type="button" data-action="menu" aria-label="Открыть меню" aria-expanded="false">${icon('menu')}</button>
@@ -36,38 +40,57 @@ function bottomNav(page) {
 }
 
 function shell(page, body) {
-  return `${header(page)}<main id="content">${body}</main>${bottomNav(page)}<footer class="site-footer"><span>ALVERO MAN</span><span>Демонстрационный каталог — данные уточняются</span></footer>`;
+  return `${header(page)}<main id="content">${body}</main>${bottomNav(page)}<footer class="site-footer"><span>ALVERO MAN</span><span>Цены и наличие уточняются при заказе</span></footer>`;
+}
+
+// Вещь на вешалке. Крючок — верхняя точка картинки по центру, вокруг него она качается.
+function hang(product, { grab = false, alt = '', eager = false } = {}) {
+  const [width, height] = imageSize(product);
+  return `<span class="hang hang--${product.category}"${grab ? ' data-grab' : ''}><img src="${imageUrl(product)}"${width ? ` width="${width}" height="${height}"` : ''} alt="${alt}" draggable="false"${eager ? '' : ' loading="lazy"'} /></span>`;
 }
 
 function card(product) {
-  return `<a class="product-card" href="#/product/${product.id}"><span class="product-image"><img src="${imageUrl(product)}" alt="${product.name}, ${product.color}" loading="lazy" /></span><span class="product-kicker">${categories.find((category) => category.id === product.category).label}</span><strong>${product.name}</strong><b>${money(product.price)}</b></a>`;
+  return `<a class="product-card" href="#/product/${product.id}" data-product="${product.id}" draggable="false"><span class="product-image">${hang(product, { grab: true, alt: `${product.name}, ${product.color}` })}</span><span class="product-kicker">${categoryLabel(product)}</span><strong>${product.name}</strong><b>${priceLabel(product)}</b></a>`;
 }
 
+function rack(list, label, eagerId = '') {
+  return `<div class="rack-wrap"><div class="rack-line" aria-hidden="true"></div><div class="rack" tabindex="0" aria-label="${label}">${list.map((product) => `<a class="rack-item" href="#/product/${product.id}" data-product="${product.id}" draggable="false" aria-label="${product.name}, ${priceLabel(product)}">${hang(product, { eager: product.id === eagerId })}<span class="rack-item-name">${product.name}</span></a>`).join('')}</div></div>`;
+}
+
+const rackButtons = '<div class="rack-buttons"><button type="button" data-rack-dir="-1" aria-label="Предыдущий товар">←</button><button type="button" data-rack-dir="1" aria-label="Следующий товар">→</button></div>';
+
 function home() {
-  const rackProducts = products.filter((product) => product.rail);
   return shell('home', `<section class="home-hero" data-enter><div class="hero-copy container"><p class="eyebrow">НОВАЯ КОЛЛЕКЦИЯ / ALVERO MAN</p><h1>Гардероб, который<br />хочется рассмотреть</h1><p>Мужская одежда на каждый день. Выберите вещь на рейле.</p></div>
-    <div class="rack-wrap"><div class="rack-line" aria-hidden="true"></div><div class="rack" tabindex="0" aria-label="Вешалка с товарами. Прокручивайте в стороны">${rackProducts.map((product) => `<a class="rack-item" href="#/product/${product.id}" data-product="${product.id}" aria-label="${product.name}, ${money(product.price)}"><img src="${imageUrl(product)}" alt="" draggable="false" /><span class="rack-item-name">${product.name}</span></a>`).join('')}</div></div>
-    <div class="rack-controls container"><div class="rack-current"><span class="rack-index">01 / ${String(rackProducts.length).padStart(2, '0')}</span><strong>${rackProducts[0].name}</strong><span>${money(rackProducts[0].price)}</span></div><div class="rack-buttons"><button type="button" data-rack-dir="-1" aria-label="Предыдущий товар">←</button><button type="button" data-rack-dir="1" aria-label="Следующий товар">→</button></div></div>
+    ${rack(railProducts, 'Вешалка с товарами. Прокручивайте в стороны')}
+    <div class="rack-controls container"><div class="rack-current"><span class="rack-index"></span><strong></strong><span></span></div>${rackButtons}</div>
     <a class="primary-button hero-action" href="#/catalog">Исследовать коллекцию ${icon('arrow')}</a></section>
-    <section class="featured container"><div class="section-heading"><div><p class="eyebrow">АЛВЕРО / ВЫБОР СЕЗОНА</p><h2>Вещи в центре внимания</h2></div><a class="text-link" href="#/catalog">Смотреть всё ${icon('arrow')}</a></div><div class="product-grid">${[products[5], products[6], products[0], products[3]].map(card).join('')}</div></section>`);
+    <section class="featured container"><div class="section-heading"><div><p class="eyebrow">АЛВЕРО / ВЫБОР СЕЗОНА</p><h2>Вещи в центре внимания</h2></div><a class="text-link" href="#/catalog">Смотреть всё ${icon('arrow')}</a></div><div class="product-grid">${featuredProducts.map(card).join('')}</div></section>`);
 }
 
 function catalog(categoryId = '') {
   const active = categories.some((category) => category.id === categoryId) ? categoryId : '';
   const list = active ? products.filter((product) => product.category === active) : products;
-  return shell('catalog', `<section class="catalog-page container"><p class="eyebrow">ALVERO MAN / КОЛЛЕКЦИЯ</p><h1>Каталог</h1><p class="page-intro">Продуманный гардероб. Без лишнего.</p><div class="category-list" aria-label="Категории"><a class="chip ${active ? '' : 'selected'}" href="#/catalog">Все</a>${categories.map((category) => `<a class="chip ${active === category.id ? 'selected' : ''}" href="#/catalog/${category.id}">${category.label}</a>`).join('')}</div><div class="catalog-meta"><span>${list.length} моделей</span><span>Демонстрационная коллекция</span></div><div class="product-grid">${list.map(card).join('')}</div></section>`);
+  return shell('catalog', `<section class="catalog-page container"><p class="eyebrow">ALVERO MAN / КОЛЛЕКЦИЯ</p><h1>Каталог</h1><p class="page-intro">Продуманный гардероб. Без лишнего.</p><div class="category-list" aria-label="Категории"><a class="chip ${active ? '' : 'selected'}" href="#/catalog">Все</a>${categories.map((category) => `<a class="chip ${active === category.id ? 'selected' : ''}" href="#/catalog/${category.id}">${category.label}</a>`).join('')}</div><div class="catalog-meta"><span>${list.length} моделей</span><span>Вещи можно качнуть курсором или пальцем</span></div><div class="product-grid">${list.map(card).join('')}</div></section>`);
 }
 
+function detailContent(product) {
+  return `<p class="eyebrow">ALVERO MAN / ${categoryLabel(product)}</p><h1>${product.name}</h1><p class="detail-price">${priceLabel(product)}</p><p class="detail-description">${product.description}</p><p class="detail-label">Цвет: ${product.color}</p><fieldset class="size-options"><legend>Размер</legend>${product.sizes.map((size, index) => `<label><input type="radio" name="size" value="${size}" ${index === 0 ? 'checked' : ''} /><span>${size}</span></label>`).join('')}</fieldset><button type="button" class="primary-button add-button" data-add="${product.id}">Добавить в корзину ${icon('arrow')}</button><p class="detail-note">Изображение создано по фото магазина и может отличаться в деталях. Цену и наличие размера уточняйте при заказе.</p>`;
+}
+
+// Карточка товара — тот же рейл, что на главной: выбранная вещь висит по центру,
+// соседние видны по бокам, рейл можно листать.
 function productPage(id) {
   const product = productById(id);
   if (!product) return shell('', `<section class="container not-found"><h1>Товар не найден</h1><a class="primary-button" href="#/catalog">Вернуться в каталог ${icon('arrow')}</a></section>`);
-  return shell('catalog', `<section class="detail-page"><a class="back-link container" href="#/catalog">← Назад в каталог</a><div class="detail-layout"><div class="detail-image"><img src="${imageUrl(product)}" alt="${product.name}, цвет ${product.color}" /></div><div class="detail-content"><p class="eyebrow">ALVERO MAN / ${categories.find((category) => category.id === product.category).label}</p><h1>${product.name}</h1><p class="detail-price">${money(product.price)}</p><p class="detail-description">${product.description}</p><p class="detail-label">Цвет: ${product.color}</p><fieldset class="size-options"><legend>Размер</legend>${product.sizes.map((size, index) => `<label><input type="radio" name="size" value="${size}" ${index === 0 ? 'checked' : ''} /><span>${size}</span></label>`).join('')}</fieldset><button type="button" class="primary-button add-button" data-add="${product.id}">Добавить в корзину ${icon('arrow')}</button><p class="detail-note">Товар и цена указаны для демонстрации.</p></div></div></section>`);
+  return shell('catalog', `<section class="detail-page"><a class="back-link container" href="#/catalog">← Назад в каталог</a><div class="detail-layout"><div class="stage">${rack(products, 'Вещи на рейле. Листайте в стороны, чтобы сменить вещь', product.id)}<div class="rack-controls"><div class="rack-current"><span class="rack-index"></span><span>Листайте рейл, чтобы сменить вещь</span></div>${rackButtons}</div></div><div class="detail-content" aria-live="polite">${detailContent(product)}</div></div></section>`);
 }
 
 function cartPage() {
   const items = readCart().map((entry) => ({ ...entry, product: productById(entry.id) })).filter((entry) => entry.product);
-  const total = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  return shell('cart', `<section class="cart-page container"><p class="eyebrow">ALVERO MAN / ЗАКАЗ</p><h1>Корзина</h1><p class="page-intro">${items.length ? `${cartCount()} вещей в вашем заказе` : 'Пока здесь пусто'}</p>${items.length ? `<div class="cart-layout"><div class="cart-items">${items.map(({ product, size, quantity }) => `<article class="cart-item"><a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="${product.name}" /></a><div class="cart-item-info"><a href="#/product/${product.id}"><strong>${product.name}</strong></a><span>${product.color} · ${size}</span><div class="quantity"><button type="button" data-quantity="-1" data-id="${product.id}" data-size="${size}" aria-label="Уменьшить количество ${product.name}">−</button><span>${quantity}</span><button type="button" data-quantity="1" data-id="${product.id}" data-size="${size}" aria-label="Увеличить количество ${product.name}">+</button></div></div><b>${money(product.price * quantity)}</b></article>`).join('')}</div><div class="cart-summary"><div><span>Доставка</span><span>Уточняется при заказе</span></div><div class="total"><strong>Итого</strong><strong>${money(total)}</strong></div><button class="primary-button checkout-button" type="button" disabled title="Оформление появится после подключения backend">Оформление скоро появится ${icon('arrow')}</button><p>Приём заказов через сайт будет доступен после подключения backend.</p></div></div>` : `<a class="primary-button empty-action" href="#/catalog">Перейти в каталог ${icon('arrow')}</a>`}</section>`);
+  const priced = items.filter((item) => item.product.price !== null);
+  const sum = priced.reduce((total, item) => total + item.product.price * item.quantity, 0);
+  const total = priced.length === items.length ? money(sum) : priced.length ? `${money(sum)} + по запросу` : 'По запросу';
+  return shell('cart', `<section class="cart-page container"><p class="eyebrow">ALVERO MAN / ЗАКАЗ</p><h1>Корзина</h1><p class="page-intro">${items.length ? `${cartCount()} вещей в вашем заказе` : 'Пока здесь пусто'}</p>${items.length ? `<div class="cart-layout"><div class="cart-items">${items.map(({ product, size, quantity }) => `<article class="cart-item"><a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="${product.name}" /></a><div class="cart-item-info"><a href="#/product/${product.id}"><strong>${product.name}</strong></a><span>${product.color} · ${size}</span><div class="quantity"><button type="button" data-quantity="-1" data-id="${product.id}" data-size="${size}" aria-label="Уменьшить количество ${product.name}">−</button><span>${quantity}</span><button type="button" data-quantity="1" data-id="${product.id}" data-size="${size}" aria-label="Увеличить количество ${product.name}">+</button></div></div><b>${product.price === null ? 'По запросу' : money(product.price * quantity)}</b></article>`).join('')}</div><div class="cart-summary"><div><span>Доставка</span><span>Уточняется при заказе</span></div><div class="total"><strong>Итого</strong><strong>${total}</strong></div><button class="primary-button checkout-button" type="button" disabled title="Оформление появится после подключения backend">Оформление скоро появится ${icon('arrow')}</button><p>Приём заказов через сайт будет доступен после подключения backend.</p></div></div>` : `<a class="primary-button empty-action" href="#/catalog">Перейти в каталог ${icon('arrow')}</a>`}</section>`);
 }
 
 function syncBadge() {
@@ -77,62 +100,257 @@ function syncBadge() {
   });
 }
 
-function setupRack() {
+const SCROLL_SWAY = 0.26;  // °/с качания на каждый пиксель прокрутки рейла
+const FLING = 220;         // на сколько мс вперёд «докатывается» рейл после броска мышью
+
+// Рейл: прокрутка пальцем, колесом, стрелками, кнопками и перетаскиванием мышью.
+// Вещи отстают от движения рейла и раскачиваются. onChange получает вещь в центре.
+function setupRack({ start, select = false, wheel = false, onChange }, signal) {
   const rack = document.querySelector('.rack');
-  if (!rack) return;
   const items = [...rack.querySelectorAll('.rack-item')];
+  const hangs = items.map((item) => item.querySelector('.hang'));
+  const centreOf = (item) => item.offsetLeft + item.offsetWidth / 2;
+  const nearest = (left) => items.reduce((best, item, i) => (Math.abs(centreOf(item) - left - rack.clientWidth / 2) < Math.abs(centreOf(items[best]) - left - rack.clientWidth / 2) ? i : best), 0);
+  const goTo = (index) => rack.scrollTo({ left: centreOf(items[Math.max(0, Math.min(items.length - 1, index))]) - rack.clientWidth / 2, behavior: motionAllowed() ? 'smooth' : 'instant' });
+  let current = -1;
+  let lastLeft = 0;
+
   const update = () => {
-    const center = rack.getBoundingClientRect().left + rack.clientWidth / 2;
-    const index = items.reduce((best, item, i) => Math.abs(item.getBoundingClientRect().left + item.clientWidth / 2 - center) < Math.abs(items[best].getBoundingClientRect().left + items[best].clientWidth / 2 - center) ? i : best, 0);
-    items.forEach((item, i) => item.classList.toggle('is-current', i === index));
-    const product = productById(items[index].dataset.product);
-    document.querySelector('.rack-index').textContent = `${String(index + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`;
-    document.querySelector('.rack-current strong').textContent = product.name;
-    document.querySelector('.rack-current > span:last-child').textContent = money(product.price);
+    const index = nearest(rack.scrollLeft);
+    if (index === current) return;
+    current = index;
+    items.forEach((item, i) => {
+      item.classList.toggle('is-current', i === index);
+      item.toggleAttribute('aria-current', i === index);
+    });
+    onChange(index, items[index].dataset.product);
   };
-  rack.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });
-  rack.addEventListener('wheel', (event) => {
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-    event.preventDefault();
-    rack.scrollLeft += event.deltaY;
-  }, { passive: false });
+
+  rack.addEventListener('scroll', () => {
+    const shift = rack.scrollLeft - lastLeft;
+    lastLeft = rack.scrollLeft;
+    items.forEach((item, i) => {
+      const visible = item.offsetLeft + item.offsetWidth > lastLeft - 80 && item.offsetLeft < lastLeft + rack.clientWidth + 80;
+      // Разный отклик у соседних вещей, чтобы они не качались строем.
+      if (visible) nudge(hangs[i], -shift * SCROLL_SWAY * (0.8 + (i % 3) * 0.15), -shift * 0.6);
+    });
+    requestAnimationFrame(update);
+  }, { passive: true, signal });
+
+  if (wheel) {
+    rack.addEventListener('wheel', (event) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      rack.scrollLeft += event.deltaY;
+    }, { passive: false, signal });
+  }
   rack.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      rack.scrollBy({ left: event.key === 'ArrowRight' ? 200 : -200, behavior: 'smooth' });
+      goTo(current + (event.key === 'ArrowRight' ? 1 : -1));
     }
-  });
-  document.querySelectorAll('[data-rack-dir]').forEach((button) => button.addEventListener('click', () => rack.scrollBy({ left: Number(button.dataset.rackDir) * 200, behavior: 'smooth' })));
+  }, { signal });
+  document.querySelectorAll('[data-rack-dir]').forEach((button) => button.addEventListener('click', () => goTo(current + Number(button.dataset.rackDir)), { signal }));
+
+  // Перетаскивание мышью. На время жеста привязка к вещам отключается,
+  // после отпускания рейл докатывается до ближайшей вещи.
+  let drag = null;
+  let dragged = false;
+  rack.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button === 0) drag = { startX: event.clientX, left: rack.scrollLeft, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, moved: false };
+  }, { signal });
+  window.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const shift = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(shift) < 6) return;
+    drag.moved = true;
+    rack.classList.add('is-dragging');
+    const elapsed = event.timeStamp - drag.lastTime;
+    if (elapsed > 0) drag.velocity = 0.6 * drag.velocity + 0.4 * (event.clientX - drag.lastX) / elapsed;
+    drag.lastX = event.clientX;
+    drag.lastTime = event.timeStamp;
+    rack.scrollLeft = drag.left - shift;
+  }, { signal });
+  const endDrag = () => {
+    if (!drag) return;
+    const { moved, velocity } = drag;
+    drag = null;
+    if (!moved) return;
+    dragged = true;
+    setTimeout(() => { dragged = false; }, 80);
+    goTo(nearest(rack.scrollLeft - velocity * FLING));
+    const settle = () => rack.classList.remove('is-dragging');
+    rack.addEventListener('scrollend', settle, { once: true, signal });
+    setTimeout(settle, 700);
+  };
+  window.addEventListener('pointerup', endDrag, { signal });
+  window.addEventListener('pointercancel', endDrag, { signal });
+
+  rack.addEventListener('click', (event) => {
+    const item = event.target.closest('.rack-item');
+    if (!item || (!dragged && !select)) return;
+    event.preventDefault();
+    if (dragged) return;
+    // На карточке товара клик по соседней вещи подводит её к центру, по выбранной — качает.
+    if (item === items[current]) nudge(hangs[current], Math.random() < 0.5 ? -70 : 70, 110);
+    else goTo(items.indexOf(item));
+  }, { signal });
+
+  // Если стартовая вещь не задана, берём первую, слева от которой рейл уже заполнен:
+  // на телефоне это вторая вещь, на широком экране — четвёртая-пятая.
+  const pitch = items.length > 1 ? items[1].offsetLeft - items[0].offsetLeft : 1;
+  const first = start ?? Math.min(items.length - 1, Math.ceil((rack.clientWidth - items[0].offsetWidth) / 2 / pitch));
+  rack.scrollLeft = centreOf(items[first]) - rack.clientWidth / 2;
+  lastLeft = rack.scrollLeft;
   update();
 }
 
-function render() {
-  const { page, detail } = route();
+function setupHomeRack(signal) {
+  setupRack({
+    wheel: true,
+    onChange: (index, id) => {
+      const product = productById(id);
+      document.querySelector('.rack-index').textContent = counter(index, railProducts.length);
+      document.querySelector('.rack-current strong').textContent = product.name;
+      document.querySelector('.rack-current > span:last-child').textContent = priceLabel(product);
+    },
+  }, signal);
+}
+
+// Пока рейл листают, описание не дёргается: оно меняется, когда вещь остановилась.
+function setupStage(id, signal) {
+  const content = document.querySelector('.detail-content');
+  let visibleId = id;
+  let timer = 0;
+  signal.addEventListener('abort', () => clearTimeout(timer));
+  setupRack({
+    start: products.findIndex((product) => product.id === id),
+    select: true,
+    onChange: (index, productId) => {
+      document.querySelector('.rack-index').textContent = counter(index, products.length);
+      clearTimeout(timer);
+      if (productId === visibleId) return;
+      timer = setTimeout(() => {
+        const product = productById(productId);
+        visibleId = productId;
+        shown = { page: 'product', detail: productId };
+        content.innerHTML = detailContent(product);
+        content.classList.remove('is-fresh');
+        void content.offsetWidth;
+        content.classList.add('is-fresh');
+        history.replaceState(null, '', `#/product/${productId}`);
+        document.title = `${product.name} — ALVERO MAN`;
+      }, 160);
+    },
+  }, signal);
+}
+
+// Вещи в сетке слегка качаются, когда впервые попадают на экран.
+function greetCards(signal) {
+  const hangs = document.querySelectorAll('.product-card .hang');
+  if (!hangs.length || !motionAllowed()) return;
+  const observer = new IntersectionObserver((entries) => {
+    entries.filter((entry) => entry.isIntersecting).forEach((entry, order) => {
+      observer.unobserve(entry.target);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      setTimeout(() => nudge(entry.target, side * (28 + Math.random() * 26), side * 40), order * 70);
+    });
+  }, { threshold: 0.4 });
+  hangs.forEach((element) => observer.observe(element));
+  signal.addEventListener('abort', () => observer.disconnect());
+}
+
+let shown = { page: '', detail: '' };   // что сейчас на экране
+let pageListeners = null;               // обработчики текущей страницы, снимаются при смене
+let clickedHang = null;                 // вещь, по которой только что кликнули
+const scrollMemory = new Map();
+const scrollKey = ({ page, detail }) => (page === 'product' ? page : `${page}/${detail}`);
+
+function render(target = route()) {
+  pageListeners?.abort();
+  pageListeners = new AbortController();
+  const { signal } = pageListeners;
+  const { page, detail } = target;
   app.innerHTML = page === 'catalog' ? catalog(detail) : page === 'product' ? productPage(detail) : page === 'cart' ? cartPage() : home();
   document.title = `${page === 'catalog' ? 'Каталог' : page === 'product' ? productById(detail)?.name || 'Товар' : page === 'cart' ? 'Корзина' : 'Главная'} — ALVERO MAN`;
-  const menu = document.querySelector('.menu-button');
-  menu.addEventListener('click', () => {
+  shown = target;
+  // На телефоне категории не помещаются в строку — выбранная должна быть видна.
+  const chip = document.querySelector('.chip.selected');
+  if (chip) chip.parentElement.scrollLeft += chip.getBoundingClientRect().right - chip.parentElement.getBoundingClientRect().right + 20;
+  bindHangers(app, signal);
+  if (page === 'product' && productById(detail)) setupStage(detail, signal);
+  else if (document.querySelector('.rack')) setupHomeRack(signal);
+  greetCards(signal);
+}
+
+// Переход между страницами. Вещь, по которой кликнули, перелетает на вешалку
+// карточки товара (и обратно в сетку), а повиснув — качается.
+function navigate() {
+  const from = shown;
+  const to = route();
+  scrollMemory.set(scrollKey(from), window.scrollY);
+  const productId = to.page === 'product' ? to.detail : from.page === 'product' ? from.detail : '';
+  const source = to.page === 'product' ? clickedHang : from.page === 'product' ? document.querySelector('.rack-item.is-current .hang') : null;
+  clickedHang = null;
+
+  const swap = () => {
+    render(to);
+    const back = from.page === 'product' && to.page !== 'product';
+    window.scrollTo({ top: back ? scrollMemory.get(scrollKey(to)) || 0 : 0, behavior: 'instant' });
+    if (!productId) return null;
+    return document.querySelector(to.page === 'product' ? '.rack-item.is-current .hang' : `.product-card[data-product="${productId}"] .hang, .rack-item[data-product="${productId}"] .hang`);
+  };
+
+  if (!source?.isConnected || !document.startViewTransition || !motionAllowed()) {
+    swap();
+    // Без перелёта вещь на карточке товара опускается на рейл сверху.
+    const item = to.page === 'product' && document.querySelector('.rack-item.is-current');
+    if (item) {
+      item.classList.add('is-arriving');
+      setTimeout(() => nudge(item.querySelector('.hang'), -80, 100), 260);
+    }
+    return;
+  }
+
+  let landing = null;
+  source.firstElementChild.style.viewTransitionName = 'garment';
+  const transition = document.startViewTransition(() => {
+    landing = swap();
+    if (landing) landing.firstElementChild.style.viewTransitionName = 'garment';
+  });
+  transition.finished.catch(() => {}).then(() => {
+    if (!landing) return;
+    landing.firstElementChild.style.removeProperty('view-transition-name');
+    nudge(landing, -80, 100);
+  });
+}
+
+document.addEventListener('click', (event) => {
+  clickedHang = event.target.closest?.('a[data-product]')?.querySelector('.hang') || null;
+}, true);
+
+app.addEventListener('click', (event) => {
+  const menu = event.target.closest('[data-action="menu"]');
+  const add = event.target.closest('[data-add]');
+  const quantity = event.target.closest('[data-quantity]');
+  if (menu) {
     const panel = document.querySelector('#menu-panel');
     panel.hidden = !panel.hidden;
     menu.setAttribute('aria-expanded', String(!panel.hidden));
     menu.setAttribute('aria-label', panel.hidden ? 'Открыть меню' : 'Закрыть меню');
-  });
-  document.querySelectorAll('[data-add]').forEach((button) => button.addEventListener('click', () => {
-    const product = productById(button.dataset.add);
+  } else if (add) {
+    const product = productById(add.dataset.add);
     const size = document.querySelector('input[name="size"]:checked')?.value;
     if (!product || !size) return;
     addToCart(product, size);
-    button.innerHTML = `Добавлено в корзину ${icon('bag')}`;
+    add.innerHTML = `Добавлено в корзину ${icon('bag')}`;
     syncBadge();
-  }));
-  document.querySelectorAll('[data-quantity]').forEach((button) => button.addEventListener('click', () => {
-    changeQuantity(button.dataset.id, button.dataset.size, Number(button.dataset.quantity));
+  } else if (quantity) {
+    changeQuantity(quantity.dataset.id, quantity.dataset.size, Number(quantity.dataset.quantity));
     render();
-  }));
-  setupRack();
-  window.scrollTo(0, 0);
-}
+  }
+});
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', navigate);
 window.addEventListener('cartchange', syncBadge);
-render();
+navigate();

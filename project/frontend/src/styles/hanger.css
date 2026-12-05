@@ -1,0 +1,175 @@
+/* Вещи на вешалках: рейл, карточки каталога и карточка товара. */
+
+/* ——— Вещь на вешалке ———
+   Крючок — верхняя точка картинки по центру. Углы --swing и --twist
+   каждый кадр выставляет src/js/hanger.js. */
+.hang {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 0;
+  transform: perspective(900px) rotateZ(var(--swing, 0deg)) rotateY(var(--twist, 0deg));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hang.is-swinging {
+  will-change: transform;
+}
+
+/* Картинка занимает ровно столько места, сколько сама вещь: без object-fit,
+   чтобы перелёт между страницами шёл без искажения пропорций. */
+.hang img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin-inline: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 10px rgb(71 53 30 / 0.18));
+}
+
+/* Джинсы у́же курток — иначе рядом с ними выглядят великанскими. */
+.hang--jeans img {
+  max-width: 70%;
+}
+
+/* Вещь, которую можно взять: горизонтальный жест качает её, вертикальный листает страницу. */
+.hang[data-grab] {
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.hang[data-grab]:active {
+  cursor: grabbing;
+}
+
+/* ——— Рейл ——— */
+.rack-wrap {
+  --rack-item: clamp(175px, 20vw, 245px);
+  --rack-height: calc(var(--rack-item) * 1.62);
+}
+
+.rack {
+  position: relative;
+  z-index: 2; /* крючки поверх рейла */
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rack.is-dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+
+.rack-item {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+/* ——— Карточка каталога: вещь висит на коротком рейле ——— */
+.product-image {
+  padding: 20px 12px 14px;
+}
+
+.product-image::before {
+  content: "";
+  position: absolute;
+  inset: 24px 0 auto;
+  height: 3px;
+  background: linear-gradient(#8a6743, #d8bb7d 45%, #86663e);
+  box-shadow: 0 2px 3px rgb(71 53 30 / 0.25);
+}
+
+.product-card {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ——— Карточка товара: рейл с выбранной вещью по центру ——— */
+.stage {
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+  background: #e8dfd1;
+  border-radius: 8px;
+}
+
+.stage .rack-wrap {
+  --rack-item: clamp(230px, 23vw, 300px);
+  padding-bottom: 6px;
+}
+
+.stage .rack-item:not(.is-current) {
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.stage .rack-item {
+  transition: transform 0.45s, filter 0.45s, opacity 0.45s;
+}
+
+.stage .rack-item-name {
+  display: none;
+}
+
+.stage .rack-controls {
+  padding: 14px 20px 18px;
+  border-top: 1px solid #d9cdbb;
+  border-bottom: 0;
+}
+
+/* Вещь опускается на рейл, когда карточку открыли без перелёта из каталога. */
+.rack-item.is-arriving .hang img {
+  transform-origin: 50% 0;
+  animation: hang-on 0.5s cubic-bezier(0.3, 1.3, 0.45, 1) both;
+}
+
+@keyframes hang-on {
+  from {
+    opacity: 0;
+    transform: translateY(-38px) rotate(-8deg);
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Описание мягко сменяется, когда на рейле выбрали другую вещь. */
+.detail-content.is-fresh > * {
+  animation: detail-in 0.32s ease both;
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Перелёт вещи между каталогом и вешалкой (View Transitions). */
+::view-transition-group(garment) {
+  animation-duration: 0.55s;
+  animation-timing-function: cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+
+::view-transition-old(garment),
+::view-transition-new(garment) {
+  height: 100%;
+}
+
+@media (max-width: 700px) {
+  .rack-wrap {
+    --rack-item: 170px;
+  }
+
+  .stage {
+    border-radius: 0;
+  }
+
+  .stage .rack-wrap {
+    --rack-item: min(58vw, 250px);
+  }
+}
