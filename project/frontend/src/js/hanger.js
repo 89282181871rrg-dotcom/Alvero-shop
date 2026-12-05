@@ -183,6 +183,10 @@ function bindGrab(element, signal) {
   element.addEventListener('pointerup', release, { signal });
   element.addEventListener('pointercancel', release, { signal });
   element.addEventListener('lostpointercapture', release, { signal });
+  // На телефоне долгое удержание ссылки открывает меню браузера. Пока вещь в руке, оно мешает.
+  element.addEventListener('contextmenu', (event) => {
+    if (grab) event.preventDefault();
+  }, { signal });
 
   // Если вещь качнули, ссылка под ней не должна сработать как клик.
   (element.closest('a') || element).addEventListener('click', (event) => {

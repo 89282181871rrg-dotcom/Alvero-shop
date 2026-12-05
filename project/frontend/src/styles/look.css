@@ -1,0 +1,326 @@
+/* Примерочная: манекен без лица и слои одежды. */
+
+.hero-look-link {
+  display: flex;
+  width: min(100% - var(--edge) * 2, 1240px);
+  margin: 14px auto 0;
+  justify-content: flex-start;
+}
+
+.look-page {
+  padding-top: 36px;
+  padding-bottom: 110px;
+}
+
+.look-intro {
+  max-width: 540px;
+}
+
+.look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.look-actions .primary-button {
+  width: auto;
+  min-width: min(100%, 220px);
+  flex: 1 1 180px;
+}
+
+.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ghost-button:active {
+  background: var(--cream);
+}
+
+.look-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: clamp(24px, 4vw, 56px);
+  margin-top: 28px;
+  align-items: start;
+}
+
+.look-stage {
+  position: relative;
+  background: #e8dfd1;
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.look-stage-frame {
+  position: relative;
+  width: min(100%, 420px);
+  margin: 18px auto 8px;
+  aspect-ratio: 436 / 1164;
+}
+
+.look-stage-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.look-stage-frame .look-layer {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.look-stage-frame .look-layer.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.look-harmony {
+  margin: 0 18px 18px;
+  padding: 12px 14px;
+  background: rgb(255 253 248 / 0.72);
+  color: var(--navy);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.look-harmony strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brown);
+}
+
+.look-panel {
+  min-width: 0;
+}
+
+.look-slots {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.look-slots::-webkit-scrollbar {
+  display: none;
+}
+
+.look-slot {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 40px;
+  background: var(--cream);
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.look-slot.is-active {
+  background: var(--navy);
+  color: white;
+}
+
+.look-slot-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.look-slot-meta strong {
+  color: var(--navy);
+  font-size: 14px;
+}
+
+.look-clear {
+  border: 0;
+  background: transparent;
+  color: var(--brown);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+  min-height: 44px;
+}
+
+.look-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+
+.look-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--cream);
+  color: var(--navy);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.look-pick.is-selected {
+  border-color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+
+.look-pick-image {
+  height: 118px;
+  display: grid;
+  place-items: center;
+}
+
+.look-pick-image img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.look-pick span {
+  font-size: 12px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.look-list {
+  margin-top: 22px;
+  display: grid;
+  gap: 10px;
+}
+
+.look-list a {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--navy);
+}
+
+.look-list img {
+  width: 64px;
+  height: 72px;
+  object-fit: contain;
+  background: var(--cream);
+  border-radius: 4px;
+  padding: 4px;
+}
+
+.look-list strong {
+  display: block;
+  font-size: 14px;
+}
+
+.look-list span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.look-list b {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .look-page {
+    padding-top: 28px;
+    padding-bottom: 96px;
+  }
+
+  .look-layout {
+    display: block;
+    margin-top: 20px;
+  }
+
+  .look-stage {
+    border-radius: 0;
+    margin-inline: calc(-1 * var(--edge));
+    width: calc(100% + var(--edge) * 2);
+  }
+
+  /* На телефоне манекен должен целиком помещаться на экран вместе с подсказкой по цветам. */
+  .look-stage-frame {
+    width: auto;
+    height: min(48vh, 420px);
+    max-width: min(58vw, 220px);
+    margin-top: 8px;
+    margin-bottom: 0;
+  }
+
+  .look-harmony {
+    margin: 4px 16px 12px;
+    font-size: 12px;
+  }
+
+  .look-panel {
+    margin-top: 18px;
+  }
+
+  .look-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .look-pick {
+    padding: 8px 6px 10px;
+  }
+
+  .look-pick-image {
+    height: 96px;
+  }
+
+  .look-pick span {
+    font-size: 11px;
+  }
+
+  .look-actions .primary-button,
+  .ghost-button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-stage-frame .look-layer {
+    transition: none;
+  }
+}

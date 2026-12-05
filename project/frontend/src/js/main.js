@@ -1,6 +1,7 @@
 import { categories, products, productById, railProducts, featuredProducts, money, priceLabel, imageUrl, imageSize } from '../data/products.js';
 import { addToCart, cartCount, changeQuantity, readCart } from './cart.js';
 import { bindHangers, motionAllowed, nudge } from './hanger.js';
+import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot } from './look.js';
 
 const app = document.querySelector('#app');
 const icon = (name) => {
@@ -14,6 +15,8 @@ const icon = (name) => {
     arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
     close: '<path d="M5 5 19 19M19 5 5 19"/>',
+    person: '<circle cx="12" cy="7" r="3.2"/><path d="M5.5 20c1.4-3.4 3.8-5 6.5-5s5.1 1.6 6.5 5"/>',
+    spark: '<path d="M12 3.5 13.2 9 18.5 10.2 13.2 11.4 12 16.5 10.8 11.4 5.5 10.2 10.8 9Z"/>',
   };
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 };
@@ -31,11 +34,11 @@ function header(page) {
     <button class="icon-button menu-button" type="button" data-action="menu" aria-label="Открыть меню" aria-expanded="false">${icon('menu')}</button>
     <a class="wordmark" href="#/">ALVERO</a>
     <div class="header-actions"><a class="icon-button search-link" href="#/catalog" aria-label="Открыть каталог">${icon('search')}</a><a class="icon-button bag-link" href="#/cart" aria-label="Корзина">${icon('bag')}<span class="bag-count" ${cartCount() ? '' : 'hidden'}>${cartCount()}</span></a></div>
-  </div><nav class="menu-panel" id="menu-panel" hidden aria-label="Главное меню"><a href="#/">Главная</a><a href="#/catalog">Весь каталог</a>${categories.map((category) => `<a href="#/catalog/${category.id}">${category.label}</a>`).join('')}</nav></header>`;
+  </div><nav class="menu-panel" id="menu-panel" hidden aria-label="Главное меню"><a href="#/">Главная</a><a href="#/catalog">Весь каталог</a><a href="#/look">Примерить образ</a>${categories.map((category) => `<a href="#/catalog/${category.id}">${category.label}</a>`).join('')}</nav></header>`;
 }
 
 function bottomNav(page) {
-  const links = [['home', '#/', 'Главная', 'home'], ['catalog', '#/catalog', 'Каталог', 'grid'], ['cart', '#/cart', 'Корзина', 'bag']];
+  const links = [['home', '#/', 'Главная', 'home'], ['catalog', '#/catalog', 'Каталог', 'grid'], ['look', '#/look', 'Образ', 'person'], ['cart', '#/cart', 'Корзина', 'bag']];
   return `<nav class="bottom-nav" aria-label="Разделы магазина">${links.map(([id, href, label, glyph]) => `<a class="${page === id ? 'active' : ''}" href="${href}" ${page === id ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`).join('')}</nav>`;
 }
 
@@ -63,7 +66,8 @@ function home() {
   return shell('home', `<section class="home-hero" data-enter><div class="hero-copy container"><p class="eyebrow">НОВАЯ КОЛЛЕКЦИЯ / ALVERO MAN</p><h1>Гардероб, который<br />хочется рассмотреть</h1><p>Мужская одежда на каждый день. Выберите вещь на рейле.</p></div>
     ${rack(railProducts, 'Вешалка с товарами. Прокручивайте в стороны')}
     <div class="rack-controls container"><div class="rack-current"><span class="rack-index"></span><strong></strong><span></span></div>${rackButtons}</div>
-    <a class="primary-button hero-action" href="#/catalog">Исследовать коллекцию ${icon('arrow')}</a></section>
+    <a class="primary-button hero-action" href="#/catalog">Исследовать коллекцию ${icon('arrow')}</a>
+    <a class="text-link hero-look-link container" href="#/look">Собрать образ на манекене ${icon('arrow')}</a></section>
     <section class="featured container"><div class="section-heading"><div><p class="eyebrow">АЛВЕРО / ВЫБОР СЕЗОНА</p><h2>Вещи в центре внимания</h2></div><a class="text-link" href="#/catalog">Смотреть всё ${icon('arrow')}</a></div><div class="product-grid">${featuredProducts.map(card).join('')}</div></section>`);
 }
 
@@ -83,6 +87,27 @@ function productPage(id) {
   const product = productById(id);
   if (!product) return shell('', `<section class="container not-found"><h1>Товар не найден</h1><a class="primary-button" href="#/catalog">Вернуться в каталог ${icon('arrow')}</a></section>`);
   return shell('catalog', `<section class="detail-page"><a class="back-link container" href="#/catalog">← Назад в каталог</a><div class="detail-layout"><div class="stage">${rack(products, 'Вещи на рейле. Листайте в стороны, чтобы сменить вещь', product.id)}<div class="rack-controls"><div class="rack-current"><span class="rack-index"></span><span>Листайте рейл, чтобы сменить вещь</span></div>${rackButtons}</div></div><div class="detail-content" aria-live="polite">${detailContent(product)}</div></div></section>`);
+}
+
+let currentLook = emptyLook();
+let lookSlot = 'tops';
+
+function lookPage() {
+  const [width, height] = lookSize;
+  const items = lookItems(currentLook);
+  const active = LOOK_SLOTS.find((slot) => slot.id === lookSlot) || LOOK_SLOTS[2];
+  const options = productsForSlot(active.id);
+  const selected = currentLook[active.id] ? productById(currentLook[active.id]) : null;
+  return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Манекен без лица. Наденьте вещи сами или попросите сайт подобрать сочетание по цветам.</p>
+    <div class="look-actions"><button type="button" class="primary-button" data-look="build">Собрать образ ${icon('spark')}</button><button type="button" class="ghost-button" data-look="reset">Снять всё</button></div>
+    <div class="look-layout"><div class="look-stage"><div class="look-stage-frame"><img src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен" />${LOOK_SLOTS.map((slot) => {
+      const id = currentLook[slot.id];
+      return `<img class="look-layer${id ? ' is-on' : ''}" data-slot="${slot.id}" src="${id ? lookUrl(id) : mannequinUrl()}" width="${width}" height="${height}" alt="" ${id ? '' : 'hidden'} />`;
+    }).join('')}</div><p class="look-harmony"><strong>Цвета</strong>${describeHarmony(currentLook)}</p></div>
+    <div class="look-panel"><div class="look-slots" role="tablist" aria-label="Слои образа">${LOOK_SLOTS.map((slot) => `<button type="button" class="look-slot${slot.id === active.id ? ' is-active' : ''}" role="tab" aria-selected="${slot.id === active.id}" data-look-slot="${slot.id}">${slot.label}${currentLook[slot.id] ? '' : slot.required ? '' : ' · нет'}</button>`).join('')}</div>
+    <div class="look-slot-meta"><strong>${selected ? selected.name : `Выберите: ${active.label.toLowerCase()}`}</strong>${currentLook[active.id] ? `<button type="button" class="look-clear" data-look-clear="${active.id}">Снять</button>` : '<span></span>'}</div>
+    <div class="look-picker">${options.map((product) => `<button type="button" class="look-pick${currentLook[active.id] === product.id ? ' is-selected' : ''}" data-look-wear="${product.id}" data-look-on="${active.id}" aria-pressed="${currentLook[active.id] === product.id}"><span class="look-pick-image">${hang(product, { alt: product.name })}</span><span>${product.name}</span></button>`).join('')}</div>
+    ${items.length ? `<div class="look-list">${items.map((product) => `<a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="" /><div><strong>${product.name}</strong><span>${categoryLabel(product)} · ${product.color}</span></div><b>${priceLabel(product)}</b></a>`).join('')}</div>` : ''}</div></div></section>`);
 }
 
 function cartPage() {
@@ -271,8 +296,8 @@ function render(target = route()) {
   pageListeners = new AbortController();
   const { signal } = pageListeners;
   const { page, detail } = target;
-  app.innerHTML = page === 'catalog' ? catalog(detail) : page === 'product' ? productPage(detail) : page === 'cart' ? cartPage() : home();
-  document.title = `${page === 'catalog' ? 'Каталог' : page === 'product' ? productById(detail)?.name || 'Товар' : page === 'cart' ? 'Корзина' : 'Главная'} — ALVERO MAN`;
+  app.innerHTML = page === 'catalog' ? catalog(detail) : page === 'product' ? productPage(detail) : page === 'cart' ? cartPage() : page === 'look' ? lookPage() : home();
+  document.title = `${page === 'catalog' ? 'Каталог' : page === 'product' ? productById(detail)?.name || 'Товар' : page === 'cart' ? 'Корзина' : page === 'look' ? 'Образ' : 'Главная'} — ALVERO MAN`;
   shown = target;
   // На телефоне категории не помещаются в строку — выбранная должна быть видна.
   const chip = document.querySelector('.chip.selected');
@@ -333,6 +358,10 @@ app.addEventListener('click', (event) => {
   const menu = event.target.closest('[data-action="menu"]');
   const add = event.target.closest('[data-add]');
   const quantity = event.target.closest('[data-quantity]');
+  const lookAction = event.target.closest('[data-look]');
+  const lookWear = event.target.closest('[data-look-wear]');
+  const lookClear = event.target.closest('[data-look-clear]');
+  const lookTab = event.target.closest('[data-look-slot]');
   if (menu) {
     const panel = document.querySelector('#menu-panel');
     panel.hidden = !panel.hidden;
@@ -347,6 +376,23 @@ app.addEventListener('click', (event) => {
     syncBadge();
   } else if (quantity) {
     changeQuantity(quantity.dataset.id, quantity.dataset.size, Number(quantity.dataset.quantity));
+    render();
+  } else if (lookAction) {
+    if (lookAction.dataset.look === 'build') {
+      currentLook = buildLook();
+      lookSlot = 'tops';
+    } else {
+      currentLook = emptyLook();
+    }
+    render();
+  } else if (lookWear) {
+    currentLook = { ...currentLook, [lookWear.dataset.lookOn]: lookWear.dataset.lookWear };
+    render();
+  } else if (lookClear) {
+    currentLook = { ...currentLook, [lookClear.dataset.lookClear]: null };
+    render();
+  } else if (lookTab) {
+    lookSlot = lookTab.dataset.lookSlot;
     render();
   }
 });

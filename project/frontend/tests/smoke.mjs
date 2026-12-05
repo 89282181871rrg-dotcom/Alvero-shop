@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { categories, products, productById, railProducts, featuredProducts, priceLabel, imageSize } from '../src/data/products.js';
 import { SWING_LIMIT, atRest, createSwing, pushSwing, stepSwing } from '../src/js/hanger.js';
+import { LOOK_SLOTS, buildLook, emptyLook, harmony, lookComplete, lookItems, lookSize, lookUrl, mannequinUrl, pairScore, productsForSlot, toneOf } from '../src/js/look.js';
 
 const storage = new Map();
 globalThis.localStorage = {
@@ -76,4 +77,21 @@ const firstReturn = (frequency) => {
 };
 assert.ok(firstReturn(0.65) > firstReturn(1.2));
 
-console.log('Catalog assets, cart and hanger physics: OK');
+// Примерочная: у каждой вещи есть слой, цвета дружат, авто-сборка заполняет образ.
+assert.equal(lookSize.length, 2);
+await access(new URL(`../assets/look/mannequin.webp`, import.meta.url));
+for (const product of products) {
+  assert.ok(toneOf(product), `${product.id}: tone`);
+  await access(new URL(`../${lookUrl(product.id).replace(/^\.\//, '')}`, import.meta.url));
+}
+assert.ok(pairScore('navy', 'denim') > pairScore('burgundy', 'oxblood'));
+assert.equal(LOOK_SLOTS.length, 4);
+assert.ok(productsForSlot('tops').length >= 2);
+const auto = buildLook(() => 0.2);
+assert.ok(lookComplete(auto));
+assert.equal(lookItems(auto).length >= 3, true);
+assert.ok(harmony(auto) >= 0.65, `auto harmony ${harmony(auto)}`);
+assert.equal(lookComplete(emptyLook()), false);
+assert.ok(mannequinUrl().includes('mannequin'));
+
+console.log('Catalog assets, cart, hanger physics and look builder: OK');
