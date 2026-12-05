@@ -4,6 +4,7 @@ import { bindHangers, motionAllowed, nudge } from './hanger.js';
 import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot, turnMode, turnUrl } from './look.js';
 import { bindTurntable } from './turntable.js';
 import { flyToMannequin, wornFit } from './fly.js';
+import { feetMask } from './feet.js';
 import { turntable } from '../data/look-frames.js';
 
 const app = document.querySelector('#app');
@@ -192,6 +193,7 @@ function syncTurntable(signal) {
   const api = bindTurntable(stage, { mode, frames, onFrame: showFrame, motion: motionAllowed() }, controller.signal);
   turn = { mode, controller, api, stage };
   updateTurnNote();
+  syncFeet();
   if (mode === 'frames') {
     preloadFrames(['mannequin', ...Object.values(currentLook).filter(Boolean)], frames);
     showFrame(api.frame());
@@ -210,6 +212,23 @@ function syncTurntable(signal) {
 // Быстрые клики раньше гонялись между собой: отложенное «снять» прятало только что
 // надетую вещь, а отложенное «надеть» показывало уже снятую.
 const layerTimers = new WeakMap();
+
+// Ступни манекена прячутся под обувью, как только обувь видна на манекене.
+function syncFeet() {
+  const stage = document.querySelector('[data-look-stage]');
+  const base = stage?.querySelector('.look-base');
+  if (!base) return;
+  const layer = stage.querySelector('[data-slot="shoes"]');
+  const id = layer?.classList.contains('is-on') ? layer.dataset.want : '';
+  const clear = () => ['mask-image', '-webkit-mask-image'].forEach((name) => base.style.removeProperty(name));
+  // В режиме съёмки по кругу у кадров свои ступни — маска по фронтальной обуви не подходит.
+  if (!id || turn?.mode === 'frames') return clear();
+  feetMask(lookUrl(id)).then((url) => {
+    if (layer.dataset.want !== id || !layer.classList.contains('is-on')) return;
+    base.style.setProperty('mask-image', `url(${url})`);
+    base.style.setProperty('-webkit-mask-image', `url(${url})`);
+  }, clear);
+}
 
 // Вещь, которая сейчас летит с вешалки на манекен: её слой покажется в момент посадки.
 let pendingFlight = null;   // { slot, id, landing, claimed }
@@ -260,6 +279,7 @@ function syncLookStage({ animate = true } = {}) {
         if (layer.dataset.want) return;
         layer.hidden = true;
         layer.classList.remove('is-removing');
+        syncFeet();
       };
       if (!motion || layer.hidden) return finish();
       layer.classList.add('is-removing');
@@ -286,11 +306,13 @@ function syncLookStage({ animate = true } = {}) {
             if (layer.dataset.want !== id) return ghost.cancel();
             // Слой встаёт ровно под летящую копию, затем копия исчезает — подмены не видно.
             layer.classList.add('is-on', 'is-landed');
+            syncFeet();
             ghost.done();
             setTimeout(() => layer.classList.remove('is-landed'), 600);
           }, () => {
             if (layer.dataset.want !== id) return;
             layer.classList.add('is-dressing', 'is-on');
+            syncFeet();
           });
           return;
         }
@@ -300,6 +322,7 @@ function syncLookStage({ animate = true } = {}) {
           layer.classList.add('is-dressing', 'is-on');
           delay += 110;
         } else layer.classList.add('is-on');
+        syncFeet();
       };
       layer.src = next;
       if (layer.complete && layer.naturalWidth) reveal();
