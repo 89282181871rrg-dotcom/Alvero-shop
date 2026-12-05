@@ -1,8 +1,7 @@
 import { categories, products, productById, railProducts, featuredProducts, money, priceLabel, imageUrl, imageSize } from '../data/products.js';
 import { addToCart, cartCount, changeQuantity, readCart } from './cart.js';
 import { bindHangers, motionAllowed, nudge } from './hanger.js';
-import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, productsForSlot } from './look.js';
-import { createMannequinStage } from './mannequin3d.js';
+import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot } from './look.js';
 
 const app = document.querySelector('#app');
 const icon = (name) => {
@@ -92,7 +91,6 @@ function productPage(id) {
 
 let currentLook = emptyLook();
 let lookSlot = 'tops';
-let mannequin = null;
 
 function lookPanelHtml() {
   const items = lookItems(currentLook);
@@ -105,10 +103,18 @@ function lookPanelHtml() {
     ${items.length ? `<div class="look-list">${items.map((product) => `<a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="" /><div><strong>${product.name}</strong><span>${categoryLabel(product)} · ${product.color}</span></div><b>${priceLabel(product)}</b></a>`).join('')}</div>` : ''}`;
 }
 
+function lookStageHtml() {
+  const [width, height] = lookSize;
+  return `<div class="look-stage-frame" data-look-stage><img class="look-base" src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен без лица" />${LOOK_SLOTS.map((slot) => {
+    const id = currentLook[slot.id];
+    return `<img class="look-layer${id ? ' is-on' : ''}" data-slot="${slot.id}" src="${id ? lookUrl(id) : mannequinUrl()}" width="${width}" height="${height}" alt="" ${id ? '' : 'hidden'} />`;
+  }).join('')}</div>`;
+}
+
 function lookPage() {
-  return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Трёхмерный манекен без лица. Крутите его пальцем или мышью. Вещи надеваются с анимацией; сочетание цветов сайт подбирает сам или вы собираете образ вручную.</p>
+  return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Манекен без лица. Наденьте вещи сами — они появляются с анимацией — или нажмите «Собрать образ»: сайт подберёт сочетание по цветам.</p>
     <div class="look-actions"><button type="button" class="primary-button" data-look="build">Собрать образ ${icon('spark')}</button><button type="button" class="ghost-button" data-look="reset">Снять всё</button></div>
-    <div class="look-layout"><div class="look-stage"><div class="look-stage-3d" data-mannequin></div><p class="look-harmony"><strong>Цвета</strong><span data-look-harmony>${describeHarmony(currentLook)}</span></p><p class="look-hint">Поверните манекен, чтобы посмотреть сбоку</p></div>
+    <div class="look-layout"><div class="look-stage">${lookStageHtml()}<p class="look-harmony"><strong>Цвета</strong><span data-look-harmony>${describeHarmony(currentLook)}</span></p></div>
     <div class="look-panel" data-look-panel>${lookPanelHtml()}</div></div></section>`);
 }
 
@@ -122,9 +128,54 @@ function refreshLookPanel(signal) {
   if (harmony) harmony.textContent = describeHarmony(currentLook);
 }
 
-async function syncMannequin(animate = true) {
-  if (!mannequin) return;
-  await mannequin.applyLook(currentLook, { animate });
+// Надевает/снимает слои на манекене. Новые вещи опускаются сверху, старые уходят мягко.
+function syncLookStage({ animate = true } = {}) {
+  const stage = document.querySelector('[data-look-stage]');
+  if (!stage) return;
+  const order = ['jeans', 'shoes', 'tops', 'outerwear'];
+  let delay = 0;
+  order.forEach((slot) => {
+    const layer = stage.querySelector(`[data-slot="${slot}"]`);
+    if (!layer) return;
+    const id = currentLook[slot];
+    const wasOn = layer.classList.contains('is-on');
+    if (!id) {
+      if (!wasOn) return;
+      layer.classList.remove('is-on', 'is-dressing');
+      layer.classList.add('is-removing');
+      const finish = () => {
+        layer.hidden = true;
+        layer.classList.remove('is-removing');
+        layer.removeAttribute('src');
+        layer.src = mannequinUrl();
+      };
+      if (!animate || !motionAllowed()) finish();
+      else setTimeout(finish, 320);
+      return;
+    }
+    const next = lookUrl(id);
+    const same = wasOn && layer.getAttribute('src')?.endsWith(id + '.webp');
+    if (same) return;
+    const show = () => {
+      layer.hidden = false;
+      layer.src = next;
+      layer.classList.remove('is-removing');
+      if (animate && motionAllowed()) {
+        layer.classList.remove('is-on', 'is-dressing');
+        void layer.offsetWidth;
+        layer.style.setProperty('--dress-delay', `${delay}ms`);
+        layer.classList.add('is-dressing', 'is-on');
+        delay += 110;
+      } else {
+        layer.classList.add('is-on');
+      }
+    };
+    if (wasOn && animate && motionAllowed()) {
+      layer.classList.add('is-removing');
+      setTimeout(show, 180);
+      delay += 40;
+    } else show();
+  });
 }
 
 function cartPage() {
@@ -322,13 +373,7 @@ function render(target = route()) {
   bindHangers(app, signal);
   if (page === 'product' && productById(detail)) setupStage(detail, signal);
   else if (document.querySelector('.rack')) setupHomeRack(signal);
-  if (page === 'look') {
-    const host = document.querySelector('[data-mannequin]');
-    mannequin = createMannequinStage(host, { signal });
-    mannequin.ready.then(() => syncMannequin(Boolean(lookItems(currentLook).length))).catch(() => {});
-  } else {
-    mannequin = null;
-  }
+  if (page === 'look') syncLookStage({ animate: Boolean(lookItems(currentLook).length) });
   greetCards(signal);
 }
 
@@ -409,15 +454,15 @@ app.addEventListener('click', (event) => {
       currentLook = emptyLook();
     }
     refreshLookPanel(pageListeners?.signal);
-    syncMannequin(true);
+    syncLookStage({ animate: true });
   } else if (lookWear) {
     currentLook = { ...currentLook, [lookWear.dataset.lookOn]: lookWear.dataset.lookWear };
     refreshLookPanel(pageListeners?.signal);
-    syncMannequin(true);
+    syncLookStage({ animate: true });
   } else if (lookClear) {
     currentLook = { ...currentLook, [lookClear.dataset.lookClear]: null };
     refreshLookPanel(pageListeners?.signal);
-    syncMannequin(true);
+    syncLookStage({ animate: true });
   } else if (lookTab) {
     lookSlot = lookTab.dataset.lookSlot;
     refreshLookPanel(pageListeners?.signal);
