@@ -57,7 +57,11 @@ function landingRect(frame, fit) {
   return { left: rect.left + x * scale, top: rect.top + y * scale, width: width * scale, height: height * scale };
 }
 
-const visible = (rect) => rect.top > -rect.height * 0.25 && rect.top + rect.height * 0.75 < innerHeight;
+// Лететь есть смысл, если на экране видна хотя бы треть места посадки.
+const visible = (rect) => {
+  const shown = Math.min(rect.top + rect.height, innerHeight) - Math.max(rect.top, 0);
+  return shown >= Math.min(rect.height, innerHeight) / 3;
+};
 
 /**
  * Летит от картинки на вешалке (from) к манекену (frame).
