@@ -93,5 +93,7 @@ assert.equal(lookItems(auto).length >= 3, true);
 assert.ok(harmony(auto) >= 0.65, `auto harmony ${harmony(auto)}`);
 assert.equal(lookComplete(emptyLook()), false);
 assert.ok(mannequinUrl().includes('mannequin'));
+await access(new URL('../assets/models/mannequin.glb', import.meta.url));
+await access(new URL('../vendor/three/three.module.js', import.meta.url));
 
 console.log('Catalog assets, cart, hanger physics and look builder: OK');

@@ -1,7 +1,8 @@
 import { categories, products, productById, railProducts, featuredProducts, money, priceLabel, imageUrl, imageSize } from '../data/products.js';
 import { addToCart, cartCount, changeQuantity, readCart } from './cart.js';
 import { bindHangers, motionAllowed, nudge } from './hanger.js';
-import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot } from './look.js';
+import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, productsForSlot } from './look.js';
+import { createMannequinStage } from './mannequin3d.js';
 
 const app = document.querySelector('#app');
 const icon = (name) => {
@@ -91,23 +92,39 @@ function productPage(id) {
 
 let currentLook = emptyLook();
 let lookSlot = 'tops';
+let mannequin = null;
 
-function lookPage() {
-  const [width, height] = lookSize;
+function lookPanelHtml() {
   const items = lookItems(currentLook);
   const active = LOOK_SLOTS.find((slot) => slot.id === lookSlot) || LOOK_SLOTS[2];
   const options = productsForSlot(active.id);
   const selected = currentLook[active.id] ? productById(currentLook[active.id]) : null;
-  return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Манекен без лица. Наденьте вещи сами или попросите сайт подобрать сочетание по цветам.</p>
-    <div class="look-actions"><button type="button" class="primary-button" data-look="build">Собрать образ ${icon('spark')}</button><button type="button" class="ghost-button" data-look="reset">Снять всё</button></div>
-    <div class="look-layout"><div class="look-stage"><div class="look-stage-frame"><img src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен" />${LOOK_SLOTS.map((slot) => {
-      const id = currentLook[slot.id];
-      return `<img class="look-layer${id ? ' is-on' : ''}" data-slot="${slot.id}" src="${id ? lookUrl(id) : mannequinUrl()}" width="${width}" height="${height}" alt="" ${id ? '' : 'hidden'} />`;
-    }).join('')}</div><p class="look-harmony"><strong>Цвета</strong>${describeHarmony(currentLook)}</p></div>
-    <div class="look-panel"><div class="look-slots" role="tablist" aria-label="Слои образа">${LOOK_SLOTS.map((slot) => `<button type="button" class="look-slot${slot.id === active.id ? ' is-active' : ''}" role="tab" aria-selected="${slot.id === active.id}" data-look-slot="${slot.id}">${slot.label}${currentLook[slot.id] ? '' : slot.required ? '' : ' · нет'}</button>`).join('')}</div>
+  return `<div class="look-slots" role="tablist" aria-label="Слои образа">${LOOK_SLOTS.map((slot) => `<button type="button" class="look-slot${slot.id === active.id ? ' is-active' : ''}" role="tab" aria-selected="${slot.id === active.id}" data-look-slot="${slot.id}">${slot.label}${currentLook[slot.id] || slot.required ? '' : ' · нет'}</button>`).join('')}</div>
     <div class="look-slot-meta"><strong>${selected ? selected.name : `Выберите: ${active.label.toLowerCase()}`}</strong>${currentLook[active.id] ? `<button type="button" class="look-clear" data-look-clear="${active.id}">Снять</button>` : '<span></span>'}</div>
     <div class="look-picker">${options.map((product) => `<button type="button" class="look-pick${currentLook[active.id] === product.id ? ' is-selected' : ''}" data-look-wear="${product.id}" data-look-on="${active.id}" aria-pressed="${currentLook[active.id] === product.id}"><span class="look-pick-image">${hang(product, { alt: product.name })}</span><span>${product.name}</span></button>`).join('')}</div>
-    ${items.length ? `<div class="look-list">${items.map((product) => `<a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="" /><div><strong>${product.name}</strong><span>${categoryLabel(product)} · ${product.color}</span></div><b>${priceLabel(product)}</b></a>`).join('')}</div>` : ''}</div></div></section>`);
+    ${items.length ? `<div class="look-list">${items.map((product) => `<a href="#/product/${product.id}"><img src="${imageUrl(product)}" alt="" /><div><strong>${product.name}</strong><span>${categoryLabel(product)} · ${product.color}</span></div><b>${priceLabel(product)}</b></a>`).join('')}</div>` : ''}`;
+}
+
+function lookPage() {
+  return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Трёхмерный манекен без лица. Крутите его пальцем или мышью. Вещи надеваются с анимацией; сочетание цветов сайт подбирает сам или вы собираете образ вручную.</p>
+    <div class="look-actions"><button type="button" class="primary-button" data-look="build">Собрать образ ${icon('spark')}</button><button type="button" class="ghost-button" data-look="reset">Снять всё</button></div>
+    <div class="look-layout"><div class="look-stage"><div class="look-stage-3d" data-mannequin></div><p class="look-harmony"><strong>Цвета</strong><span data-look-harmony>${describeHarmony(currentLook)}</span></p><p class="look-hint">Поверните манекен, чтобы посмотреть сбоку</p></div>
+    <div class="look-panel" data-look-panel>${lookPanelHtml()}</div></div></section>`);
+}
+
+function refreshLookPanel(signal) {
+  const panel = document.querySelector('[data-look-panel]');
+  const harmony = document.querySelector('[data-look-harmony]');
+  if (panel) {
+    panel.innerHTML = lookPanelHtml();
+    bindHangers(panel, signal);
+  }
+  if (harmony) harmony.textContent = describeHarmony(currentLook);
+}
+
+async function syncMannequin(animate = true) {
+  if (!mannequin) return;
+  await mannequin.applyLook(currentLook, { animate });
 }
 
 function cartPage() {
@@ -305,6 +322,13 @@ function render(target = route()) {
   bindHangers(app, signal);
   if (page === 'product' && productById(detail)) setupStage(detail, signal);
   else if (document.querySelector('.rack')) setupHomeRack(signal);
+  if (page === 'look') {
+    const host = document.querySelector('[data-mannequin]');
+    mannequin = createMannequinStage(host, { signal });
+    mannequin.ready.then(() => syncMannequin(Boolean(lookItems(currentLook).length))).catch(() => {});
+  } else {
+    mannequin = null;
+  }
   greetCards(signal);
 }
 
@@ -384,16 +408,19 @@ app.addEventListener('click', (event) => {
     } else {
       currentLook = emptyLook();
     }
-    render();
+    refreshLookPanel(pageListeners?.signal);
+    syncMannequin(true);
   } else if (lookWear) {
     currentLook = { ...currentLook, [lookWear.dataset.lookOn]: lookWear.dataset.lookWear };
-    render();
+    refreshLookPanel(pageListeners?.signal);
+    syncMannequin(true);
   } else if (lookClear) {
     currentLook = { ...currentLook, [lookClear.dataset.lookClear]: null };
-    render();
+    refreshLookPanel(pageListeners?.signal);
+    syncMannequin(true);
   } else if (lookTab) {
     lookSlot = lookTab.dataset.lookSlot;
-    render();
+    refreshLookPanel(pageListeners?.signal);
   }
 });
 

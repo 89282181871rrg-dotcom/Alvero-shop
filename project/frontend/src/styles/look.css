@@ -66,37 +66,27 @@
   min-width: 0;
 }
 
-.look-stage-frame {
+.look-stage-3d {
   position: relative;
-  width: min(100%, 420px);
-  margin: 18px auto 8px;
-  aspect-ratio: 436 / 1164;
+  width: 100%;
+  height: min(62vh, 560px);
+  min-height: 360px;
+  touch-action: none;
+  cursor: grab;
 }
 
-.look-stage-frame img {
-  position: absolute;
-  inset: 0;
+.look-stage-3d:active {
+  cursor: grabbing;
+}
+
+.look-canvas {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.look-stage-frame .look-layer {
-  opacity: 0;
-  transform: translateY(10px);
-  transition: opacity 0.28s ease, transform 0.28s ease;
-}
-
-.look-stage-frame .look-layer.is-on {
-  opacity: 1;
-  transform: none;
 }
 
 .look-harmony {
-  margin: 0 18px 18px;
+  margin: 0 18px 8px;
   padding: 12px 14px;
   background: rgb(255 253 248 / 0.72);
   color: var(--navy);
@@ -111,6 +101,12 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--brown);
+}
+
+.look-hint {
+  margin: 0 18px 16px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .look-panel {
@@ -277,18 +273,18 @@
     width: calc(100% + var(--edge) * 2);
   }
 
-  /* На телефоне манекен должен целиком помещаться на экран вместе с подсказкой по цветам. */
-  .look-stage-frame {
-    width: auto;
-    height: min(48vh, 420px);
-    max-width: min(58vw, 220px);
-    margin-top: 8px;
-    margin-bottom: 0;
+  .look-stage-3d {
+    height: min(52vh, 440px);
+    min-height: 300px;
   }
 
   .look-harmony {
-    margin: 4px 16px 12px;
+    margin: 4px 16px 4px;
     font-size: 12px;
+  }
+
+  .look-hint {
+    margin: 0 16px 12px;
   }
 
   .look-panel {
@@ -319,8 +315,3 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .look-stage-frame .look-layer {
-    transition: none;
-  }
-}
