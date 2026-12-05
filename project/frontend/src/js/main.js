@@ -107,18 +107,20 @@ function lookPanelHtml() {
 
 function lookStageHtml() {
   const [width, height] = lookSize;
-  return `<div class="look-turn-hint" data-turn-hint aria-hidden="true"><span>⟷</span> Проведите, чтобы повернуть</div>
+  return `<div class="look-view" role="group" aria-label="Вид манекена"><button type="button" data-look-view="3d" aria-pressed="${lookView === '3d'}">3D</button><button type="button" data-look-view="photo" aria-pressed="${lookView === 'photo'}">Фото</button></div>
+    <div class="look-turn-hint" data-turn-hint aria-hidden="true"><span>⟷</span> Проведите, чтобы повернуть</div>
     <div class="look-stage-frame" data-look-stage tabindex="0" role="img" aria-roledescription="поворотный манекен" aria-label="Манекен с образом. Стрелки влево и вправо поворачивают его"><img class="look-base" src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен без лица" />${LOOK_SLOTS.map((slot) => {
     const id = currentLook[slot.id];
     return `<img class="look-layer${id ? ' is-on' : ''}" data-slot="${slot.id}" src="${id ? lookUrl(id) : mannequinUrl()}" width="${width}" height="${height}" alt="" ${id ? '' : 'hidden'} />`;
   }).join('')}</div>
+    <div class="look-3d" data-look-3d tabindex="0" role="img" aria-roledescription="трёхмерный манекен" aria-label="Трёхмерный манекен с образом. Стрелки влево и вправо поворачивают его"></div>
     <div class="look-turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть влево">↺</button><span data-turn-note></span><button type="button" data-turn="1" aria-label="Повернуть вправо">↻</button></div>`;
 }
 
 function lookPage() {
   return shell('look', `<section class="look-page container"><p class="eyebrow">ALVERO MAN / ПРИМЕРКА</p><h1>Соберите образ</h1><p class="page-intro look-intro">Манекен без лица. Наденьте вещи сами — они появляются с анимацией — или нажмите «Собрать образ»: сайт подберёт сочетание по цветам.</p>
     <div class="look-actions"><button type="button" class="primary-button" data-look="build">Собрать образ ${icon('spark')}</button><button type="button" class="ghost-button" data-look="reset">Снять всё</button></div>
-    <div class="look-layout"><div class="look-stage">${lookStageHtml()}<p class="look-harmony"><strong>Цвета</strong><span data-look-harmony>${describeHarmony(currentLook)}</span></p></div>
+    <div class="look-layout"><div class="look-stage" data-view="${lookView}">${lookStageHtml()}<p class="look-harmony"><strong>Цвета</strong><span data-look-harmony>${describeHarmony(currentLook)}</span></p></div>
     <div class="look-panel" data-look-panel>${lookPanelHtml()}</div></div></section>`);
 }
 
@@ -158,6 +160,61 @@ function preloadFrames(ids, frames) {
   });
 }
 
+// ——— 3D-вид ———
+// three.js грузится только при открытии 3D, чтобы остальной сайт оставался лёгким.
+let lookView = localStorage.getItem('look-view') === 'photo' ? 'photo' : '3d';
+let look3d = null;   // { host, api, controller }
+
+function updateTurnNote() {
+  const note = document.querySelector('[data-turn-note]');
+  if (!note) return;
+  note.textContent = lookView === '3d' ? '3D: поворот на 360°' : TURN_NOTES[turn?.mode || 'tilt'];
+}
+
+async function syncLook3d({ animate = true } = {}) {
+  const host = document.querySelector('[data-look-3d]');
+  if (!host || lookView !== '3d' || !pageListeners) return;
+  const { signal } = pageListeners;
+  if (look3d?.host !== host) {
+    look3d?.controller.abort();
+    const controller = new AbortController();
+    signal.addEventListener('abort', () => controller.abort(), { once: true });
+    const entry = { host, controller, api: null };
+    look3d = entry;
+    host.classList.add('is-loading');
+    try {
+      const { createLook3d } = await import('./look3d.js');
+      if (controller.signal.aborted) return;
+      entry.api = createLook3d(host, { signal: controller.signal });
+      await entry.api.ready;
+      bindTurntable(host, { mode: 'free', onAngle: (angle) => entry.api.setAngle(angle), motion: motionAllowed() }, controller.signal);
+      // Первый показ — без анимации надевания, дальше каждая смена анимируется.
+      await entry.api.applyLook(currentLook, { animate: false });
+    } catch (error) {
+      // Нет WebGL или модель не загрузилась — остаёмся на фото.
+      console.warn('3D недоступно:', error);
+      host.dataset.failed = '';
+      setLookView('photo');
+      return;
+    } finally {
+      host.classList.remove('is-loading');
+    }
+    return;
+  }
+  await look3d.api?.ready;
+  look3d.api?.applyLook(currentLook, { animate: animate && motionAllowed() });
+}
+
+function setLookView(view) {
+  lookView = view;
+  localStorage.setItem('look-view', view);
+  const stage = document.querySelector('.look-stage');
+  if (stage) stage.dataset.view = view;
+  document.querySelectorAll('[data-look-view]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.lookView === view)));
+  updateTurnNote();
+  syncLook3d({ animate: false });
+}
+
 const TURN_NOTES = {
   frames: 'Поворот на 360°',
   tilt: 'Съёмки по кругу пока нет — только лёгкий поворот',
@@ -175,11 +232,10 @@ function syncTurntable(signal) {
   stage.dataset.turnMode = mode;
   stage.style.removeProperty('--turn');
   ['--turn-scale', '--turn-flip', '--turn-light'].forEach((name) => stage.style.removeProperty(name));
-  const note = document.querySelector('[data-turn-note]');
-  if (note) note.textContent = TURN_NOTES[mode];
   const { frames } = turntable;
   const api = bindTurntable(stage, { mode, frames, onFrame: showFrame, motion: motionAllowed() }, controller.signal);
   turn = { mode, controller, api, stage };
+  updateTurnNote();
   if (mode === 'frames') {
     preloadFrames(['mannequin', ...Object.values(currentLook).filter(Boolean)], frames);
     showFrame(api.frame());
@@ -203,6 +259,7 @@ function syncLookStage({ animate = true } = {}) {
   const stage = document.querySelector('[data-look-stage]');
   if (!stage) return;
   if (pageListeners) syncTurntable(pageListeners.signal);
+  syncLook3d({ animate });
   const motion = animate && motionAllowed();
   const order = ['jeans', 'shoes', 'tops', 'outerwear'];
   let delay = 0;
@@ -530,6 +587,7 @@ app.addEventListener('click', (event) => {
   const lookWear = event.target.closest('[data-look-wear]');
   const lookClear = event.target.closest('[data-look-clear]');
   const lookTab = event.target.closest('[data-look-slot]');
+  const lookViewButton = event.target.closest('[data-look-view]');
   if (menu) {
     const panel = document.querySelector('#menu-panel');
     panel.hidden = !panel.hidden;
@@ -576,6 +634,8 @@ app.addEventListener('click', (event) => {
     currentLook = { ...currentLook, [lookClear.dataset.lookClear]: null };
     refreshLookPanel(pageListeners?.signal);
     syncLookStage({ animate: true });
+  } else if (lookViewButton) {
+    setLookView(lookViewButton.dataset.lookView);
   } else if (lookTab) {
     lookSlot = lookTab.dataset.lookSlot;
     refreshLookPanel(pageListeners?.signal);

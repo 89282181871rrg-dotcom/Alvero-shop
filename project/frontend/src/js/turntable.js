@@ -5,6 +5,7 @@
 //    манекен и все надетые слои меняют кадр одновременно. Настоящие 360°.
 //  - tilt:   съёмки нет — манекен поворачивается на небольшой угол и пружинит назад.
 //    Это честная заглушка: фото снято только спереди.
+//  - free:   3D-манекен — угол без ступенек уходит в onAngle, инерция как у frames.
 //  - demo:   адрес с ?demo360 — плоский кадр «крутится» сжатием по ширине,
 //    чтобы почувствовать жест до съёмки. Сзади это зеркало, а не спина.
 
@@ -68,7 +69,7 @@ export function dragSpin(spin, dx) {
  * Привязывает вращение к рамке манекена.
  * onFrame(index) вызывается, когда в режиме frames нужно сменить кадр.
  */
-export function bindTurntable(frame, { mode, frames = 0, onFrame = () => {}, motion = true }, signal) {
+export function bindTurntable(frame, { mode, frames = 0, onFrame = () => {}, onAngle = () => {}, motion = true }, signal) {
   const spin = createSpin(mode);
   const hint = frame.parentElement.querySelector('[data-turn-hint]');
   let raf = 0;
@@ -77,7 +78,9 @@ export function bindTurntable(frame, { mode, frames = 0, onFrame = () => {}, mot
   let pointer = null;
 
   const render = () => {
-    if (mode === 'frames') {
+    if (mode === 'free') {
+      onAngle(spin.angle);
+    } else if (mode === 'frames') {
       const index = frameAt(spin.angle, frames);
       if (index !== shownFrame) {
         shownFrame = index;
@@ -157,6 +160,8 @@ export function bindTurntable(frame, { mode, frames = 0, onFrame = () => {}, mot
   // +1 — как будто манекен толкнули вправо, тем же знаком, что и жест вправо.
   const step = mode === 'frames' ? 360 / frames : 45;
   const turnBy = (direction) => {
+    // Кнопки общие для фото и 3D — отвечает только видимый вид.
+    if (!frame.offsetParent) return;
     dismissHint();
     if (mode === 'tilt') {
       spin.speed += direction * 160;
