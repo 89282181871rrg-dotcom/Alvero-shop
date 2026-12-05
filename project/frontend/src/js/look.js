@@ -1,5 +1,6 @@
 import { products, productById } from '../data/products.js';
 import { lookSize } from '../data/look-size.js';
+import { turntable } from '../data/look-frames.js';
 
 // Слоты образа снизу вверх: джинсы и обувь под верхом, куртка сверху.
 export const LOOK_SLOTS = [
@@ -11,7 +12,18 @@ export const LOOK_SLOTS = [
 
 export const lookUrl = (id) => `./assets/look/${id}.webp`;
 export const mannequinUrl = () => lookUrl('mannequin');
-export { lookSize };
+export { lookSize, turntable };
+
+// Кадр съёмки по кругу: assets/look/360/<id>/00.webp, 01.webp…
+export const turnUrl = (id, index) => `./assets/look/360/${id}/${String(index).padStart(2, '0')}.webp`;
+
+/** Режим вращения для набора вещей: настоящие кадры есть, только если они есть у всех слоёв. */
+export function turnMode(look, { demo = false } = {}) {
+  const ready = new Set(turntable.items);
+  const ids = ['mannequin', ...Object.values(look).filter(Boolean)];
+  if (turntable.frames > 1 && ids.every((id) => ready.has(id))) return 'frames';
+  return demo ? 'demo' : 'tilt';
+}
 
 // Основной цвет вещи для подбора сочетаний. Оттенки собраны по фото магазина.
 const TONE = {

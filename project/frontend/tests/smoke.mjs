@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { categories, products, productById, railProducts, featuredProducts, priceLabel, imageSize } from '../src/data/products.js';
 import { SWING_LIMIT, atRest, createSwing, pushSwing, stepSwing } from '../src/js/hanger.js';
+import { TILT_LIMIT, createSpin, dragSpin, frameAt, stepSpin, wrap } from '../src/js/turntable.js';
+import { turnMode, turnUrl, turntable } from '../src/js/look.js';
 import { LOOK_SLOTS, buildLook, emptyLook, harmony, lookComplete, lookItems, lookSize, lookUrl, mannequinUrl, pairScore, productsForSlot, toneOf } from '../src/js/look.js';
 
 const storage = new Map();
@@ -95,5 +97,34 @@ assert.equal(lookComplete(emptyLook()), false);
 assert.ok(mannequinUrl().includes('mannequin'));
 await access(new URL('../assets/models/mannequin.glb', import.meta.url));
 await access(new URL('../vendor/three/three.module.js', import.meta.url));
+
+// Поворотный манекен: углы → кадры, инерция гаснет, без съёмки — только наклон с возвратом.
+assert.equal(wrap(-30), 330);
+assert.equal(frameAt(0, 24), 0);
+assert.equal(frameAt(15, 24), 1);
+assert.equal(frameAt(-15, 24), 23);
+assert.equal(frameAt(359, 24), 0);
+assert.equal(frameAt(200, 1), 0);
+const thrown = createSpin('frames');
+thrown.speed = 600;
+let spinTime = 0;
+while (stepSpin(thrown, 1 / 60)) spinTime += 1 / 60;
+assert.ok(spinTime < 3 && thrown.angle > 100, `spin settles: ${thrown.angle.toFixed(1)}° in ${spinTime.toFixed(2)}s`);
+const tilt = createSpin('tilt');
+tilt.held = true;
+for (let i = 0; i < 50; i += 1) dragSpin(tilt, 40);
+assert.ok(tilt.angle <= TILT_LIMIT, 'tilt stays within limit');
+tilt.held = false;
+for (let i = 0; i < 600 && stepSpin(tilt, 1 / 60); i += 1);
+assert.equal(tilt.angle, 0, 'tilt springs back to front');
+assert.equal(turnUrl('jeans-blue', 3), './assets/look/360/jeans-blue/03.webp');
+if (turntable.frames > 1) {
+  for (const id of turntable.items) {
+    for (let i = 0; i < turntable.frames; i += 1) await access(new URL(`../${turnUrl(id, i).replace(/^\.\//, '')}`, import.meta.url));
+  }
+} else {
+  assert.equal(turnMode(emptyLook()), 'tilt');
+  assert.equal(turnMode(emptyLook(), { demo: true }), 'demo');
+}
 
 console.log('Catalog assets, cart, hanger physics and look builder: OK');

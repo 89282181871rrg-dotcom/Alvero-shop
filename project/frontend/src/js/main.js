@@ -1,7 +1,9 @@
 import { categories, products, productById, railProducts, featuredProducts, money, priceLabel, imageUrl, imageSize } from '../data/products.js';
 import { addToCart, cartCount, changeQuantity, readCart } from './cart.js';
 import { bindHangers, motionAllowed, nudge } from './hanger.js';
-import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot } from './look.js';
+import { LOOK_SLOTS, buildLook, describeHarmony, emptyLook, lookItems, lookSize, lookUrl, mannequinUrl, productsForSlot, turnMode, turnUrl } from './look.js';
+import { bindTurntable } from './turntable.js';
+import { turntable } from '../data/look-frames.js';
 
 const app = document.querySelector('#app');
 const icon = (name) => {
@@ -105,10 +107,12 @@ function lookPanelHtml() {
 
 function lookStageHtml() {
   const [width, height] = lookSize;
-  return `<div class="look-stage-frame" data-look-stage><img class="look-base" src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен без лица" />${LOOK_SLOTS.map((slot) => {
+  return `<div class="look-turn-hint" data-turn-hint aria-hidden="true"><span>⟷</span> Проведите, чтобы повернуть</div>
+    <div class="look-stage-frame" data-look-stage tabindex="0" role="img" aria-roledescription="поворотный манекен" aria-label="Манекен с образом. Стрелки влево и вправо поворачивают его"><img class="look-base" src="${mannequinUrl()}" width="${width}" height="${height}" alt="Манекен без лица" />${LOOK_SLOTS.map((slot) => {
     const id = currentLook[slot.id];
     return `<img class="look-layer${id ? ' is-on' : ''}" data-slot="${slot.id}" src="${id ? lookUrl(id) : mannequinUrl()}" width="${width}" height="${height}" alt="" ${id ? '' : 'hidden'} />`;
-  }).join('')}</div>`;
+  }).join('')}</div>
+    <div class="look-turn-buttons"><button type="button" data-turn="-1" aria-label="Повернуть влево">↺</button><span data-turn-note></span><button type="button" data-turn="1" aria-label="Повернуть вправо">↻</button></div>`;
 }
 
 function lookPage() {
@@ -129,6 +133,67 @@ function refreshLookPanel(signal) {
 }
 
 // Надевает/снимает слои на манекене. Новые вещи опускаются сверху, старые уходят мягко.
+// ——— Вращение манекена ———
+// Режим зависит от того, есть ли съёмка по кругу у всех надетых вещей,
+// поэтому после каждой смены образа он перепроверяется.
+const demo360 = new URLSearchParams(location.search).has('demo360');
+let turn = null;   // { mode, controller, api }
+
+const layerSrc = (id) => (turn?.mode === 'frames' ? turnUrl(id, turn.api.frame()) : lookUrl(id));
+
+function showFrame(index) {
+  const stage = document.querySelector('[data-look-stage]');
+  if (!stage) return;
+  stage.querySelector('.look-base').src = turnUrl('mannequin', index);
+  stage.querySelectorAll('.look-layer').forEach((layer) => {
+    const id = layer.dataset.want;
+    // Снимаемую вещь не трогаем: у неё может не быть кадров по кругу.
+    if (id && currentLook[layer.dataset.slot] === id) layer.src = turnUrl(id, index);
+  });
+}
+
+function preloadFrames(ids, frames) {
+  ids.forEach((id) => {
+    for (let i = 0; i < frames; i += 1) new Image().src = turnUrl(id, i);
+  });
+}
+
+const TURN_NOTES = {
+  frames: 'Поворот на 360°',
+  tilt: 'Съёмки по кругу пока нет — только лёгкий поворот',
+  demo: 'Демо жеста: сзади зеркальный кадр, не спина',
+};
+
+function syncTurntable(signal) {
+  const stage = document.querySelector('[data-look-stage]');
+  if (!stage) return;
+  const mode = turnMode(currentLook, { demo: demo360 });
+  if (turn?.mode === mode && turn.stage === stage) return;
+  turn?.controller.abort();
+  const controller = new AbortController();
+  signal.addEventListener('abort', () => controller.abort(), { once: true });
+  stage.dataset.turnMode = mode;
+  stage.style.removeProperty('--turn');
+  ['--turn-scale', '--turn-flip', '--turn-light'].forEach((name) => stage.style.removeProperty(name));
+  const note = document.querySelector('[data-turn-note]');
+  if (note) note.textContent = TURN_NOTES[mode];
+  const { frames } = turntable;
+  const api = bindTurntable(stage, { mode, frames, onFrame: showFrame, motion: motionAllowed() }, controller.signal);
+  turn = { mode, controller, api, stage };
+  if (mode === 'frames') {
+    preloadFrames(['mannequin', ...Object.values(currentLook).filter(Boolean)], frames);
+    showFrame(api.frame());
+  }
+  else {
+    // Вернуть фронтальные фото, иначе часть слоёв останется на кадре другого ракурса.
+    stage.querySelector('.look-base').src = mannequinUrl();
+    stage.querySelectorAll('.look-layer').forEach((layer) => {
+      const id = layer.dataset.want;
+      if (id && currentLook[layer.dataset.slot] === id) layer.src = lookUrl(id);
+    });
+  }
+}
+
 // Каждый слой помнит, какую вещь он должен показать (dataset.want), и свой таймер.
 // Быстрые клики раньше гонялись между собой: отложенное «снять» прятало только что
 // надетую вещь, а отложенное «надеть» показывало уже снятую.
@@ -137,6 +202,7 @@ const layerTimers = new WeakMap();
 function syncLookStage({ animate = true } = {}) {
   const stage = document.querySelector('[data-look-stage]');
   if (!stage) return;
+  if (pageListeners) syncTurntable(pageListeners.signal);
   const motion = animate && motionAllowed();
   const order = ['jeans', 'shoes', 'tops', 'outerwear'];
   let delay = 0;
@@ -163,14 +229,17 @@ function syncLookStage({ animate = true } = {}) {
       return;
     }
 
-    const next = lookUrl(id);
+    const next = layerSrc(id);
     const show = () => {
       if (layer.dataset.want !== id) return;
       layer.classList.remove('is-removing', 'is-dressing', 'is-on');
       layer.hidden = false;
       // Показываем слой только после загрузки картинки — иначе на миг виден пустой кадр.
+      // decode() в части браузеров не завершается для невидимых картинок, поэтому ждём load.
+      let revealed = false;
       const reveal = () => {
-        if (layer.dataset.want !== id) return;
+        if (revealed || layer.dataset.want !== id) return;
+        revealed = true;
         if (motion) {
           void layer.offsetWidth;
           layer.style.setProperty('--dress-delay', `${delay}ms`);
@@ -180,7 +249,11 @@ function syncLookStage({ animate = true } = {}) {
       };
       layer.src = next;
       if (layer.complete && layer.naturalWidth) reveal();
-      else layer.decode().then(reveal, reveal);
+      else {
+        layer.addEventListener('load', reveal, { once: true });
+        layer.addEventListener('error', reveal, { once: true });
+        setTimeout(reveal, 1500);
+      }
     };
     if (shownId && motion) {
       layer.classList.remove('is-dressing');

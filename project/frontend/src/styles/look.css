@@ -86,32 +86,94 @@
 
 .look-layer {
   opacity: 0;
-  transform: translateY(-28px) scale(1.04);
-  transform-origin: 50% 12%;
 }
 
 .look-layer.is-on {
   opacity: 1;
-  transform: none;
 }
 
+/* ——— Надевание ———
+   Каждая вещь надевается по-своему: верх натягивается через голову сверху вниз,
+   джинсы подтягиваются снизу к поясу, обувь встаёт на ноги, куртка ложится на плечи.
+   Маска (clip-path) открывает вещь постепенно, поэтому она не «появляется», а надевается. */
 .look-layer.is-dressing {
-  animation: look-dress 0.55s cubic-bezier(0.22, 1.15, 0.36, 1) both;
-  animation-delay: var(--dress-delay, 0ms);
+  animation: 0.7s cubic-bezier(0.25, 0.9, 0.3, 1) var(--dress-delay, 0ms) both;
 }
 
-.look-layer.is-removing {
-  animation: look-undress 0.28s ease forwards;
+.look-layer[data-slot="tops"].is-dressing { animation-name: dress-top; }
+.look-layer[data-slot="outerwear"].is-dressing { animation-name: dress-jacket; animation-duration: 0.8s; }
+.look-layer[data-slot="jeans"].is-dressing { animation-name: dress-jeans; }
+.look-layer[data-slot="shoes"].is-dressing { animation-name: dress-shoes; animation-duration: 0.5s; }
+
+@keyframes dress-top {
+  from {
+    opacity: 0.4;
+    clip-path: inset(0 0 88% 0);
+    transform: translateY(-22px) scaleX(0.94);
+  }
+
+  55% {
+    opacity: 1;
+    transform: translateY(3px) scaleX(1.01);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
 }
 
-@keyframes look-dress {
+@keyframes dress-jacket {
   from {
     opacity: 0;
-    transform: translateY(-36px) scale(1.06) rotate(-2.5deg);
+    clip-path: inset(0 0 80% 0);
+    transform: translateY(-30px) scale(1.06) rotate(-1.5deg);
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  70% {
+    transform: translateY(2px) scale(0.995) rotate(0.3deg);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+
+@keyframes dress-jeans {
+  from {
+    opacity: 0.5;
+    clip-path: inset(92% 0 0 0);
+    transform: translateY(18px);
+  }
+
+  65% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+
+@keyframes dress-shoes {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
   }
 
   60% {
     opacity: 1;
+    transform: translateY(1px) scaleY(0.97);
   }
 
   to {
@@ -120,11 +182,119 @@
   }
 }
 
-@keyframes look-undress {
+/* Снятие — обратное движение: верх уходит вверх, джинсы вниз, обувь растворяется. */
+.look-layer.is-removing {
+  animation: undress-up 0.3s ease forwards;
+}
+
+.look-layer[data-slot="jeans"].is-removing { animation-name: undress-down; }
+.look-layer[data-slot="shoes"].is-removing { animation-name: undress-fade; }
+
+@keyframes undress-up {
   to {
     opacity: 0;
-    transform: translateY(-18px) scale(0.96);
+    clip-path: inset(0 0 70% 0);
+    transform: translateY(-20px);
   }
+}
+
+@keyframes undress-down {
+  to {
+    opacity: 0;
+    clip-path: inset(70% 0 0 0);
+    transform: translateY(16px);
+  }
+}
+
+@keyframes undress-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ——— Вращение ——— */
+.look-stage-frame {
+  touch-action: pan-y;
+  cursor: grab;
+  outline-offset: -4px;
+}
+
+.look-stage-frame.is-grabbed {
+  cursor: grabbing;
+}
+
+/* Без съёмки по кругу: небольшой поворот в перспективе. Знак минус — жест вправо
+   выводит правый бок вперёд. */
+.look-stage-frame[data-turn-mode="tilt"] {
+  transform: perspective(1100px) rotateY(calc(var(--turn, 0deg) * -1));
+}
+
+/* Демо: плоский кадр сжимается по ширине, сзади — зеркально и чуть темнее. */
+.look-stage-frame[data-turn-mode="demo"] {
+  transform: scaleX(calc(var(--turn-scale, 1) * var(--turn-flip, 1)));
+  filter: brightness(var(--turn-light, 1));
+}
+
+.look-stage-frame.is-turning {
+  will-change: transform;
+}
+
+.look-turn-hint {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border-radius: 40px;
+  background: rgb(255 253 248 / 0.86);
+  color: var(--navy);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.4s, transform 0.4s;
+}
+
+.look-turn-hint span {
+  display: inline-block;
+  animation: hint-nudge 1.6s ease-in-out infinite;
+}
+
+.look-turn-hint.is-gone {
+  opacity: 0;
+  transform: translate(-50%, -6px);
+}
+
+@keyframes hint-nudge {
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+.look-turn-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 18px 12px;
+}
+
+.look-turn-buttons span {
+  flex: 0 1 auto;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.look-turn-buttons button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #d9cdbb;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--navy);
+  font-size: 18px;
 }
 
 .look-harmony {
@@ -351,7 +521,8 @@
 /* Вне медиазапроса ширины: раньше правило работало только на телефоне. */
 @media (prefers-reduced-motion: reduce) {
   .look-layer.is-dressing,
-  .look-layer.is-removing {
+  .look-layer.is-removing,
+  .look-turn-hint span {
     animation: none;
   }
 }
