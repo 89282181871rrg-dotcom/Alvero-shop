@@ -129,50 +129,63 @@ function refreshLookPanel(signal) {
 }
 
 // Надевает/снимает слои на манекене. Новые вещи опускаются сверху, старые уходят мягко.
+// Каждый слой помнит, какую вещь он должен показать (dataset.want), и свой таймер.
+// Быстрые клики раньше гонялись между собой: отложенное «снять» прятало только что
+// надетую вещь, а отложенное «надеть» показывало уже снятую.
+const layerTimers = new WeakMap();
+
 function syncLookStage({ animate = true } = {}) {
   const stage = document.querySelector('[data-look-stage]');
   if (!stage) return;
+  const motion = animate && motionAllowed();
   const order = ['jeans', 'shoes', 'tops', 'outerwear'];
   let delay = 0;
   order.forEach((slot) => {
     const layer = stage.querySelector(`[data-slot="${slot}"]`);
     if (!layer) return;
-    const id = currentLook[slot];
-    const wasOn = layer.classList.contains('is-on');
+    const id = currentLook[slot] || '';
+    const shownId = layer.classList.contains('is-on') ? layer.dataset.want || '' : '';
+    if (layer.dataset.want === id && (id ? shownId === id : !layer.classList.contains('is-on'))) return;
+    layer.dataset.want = id;
+    clearTimeout(layerTimers.get(layer));
+    layer.style.removeProperty('--dress-delay');
+
     if (!id) {
-      if (!wasOn) return;
       layer.classList.remove('is-on', 'is-dressing');
-      layer.classList.add('is-removing');
       const finish = () => {
+        if (layer.dataset.want) return;
         layer.hidden = true;
         layer.classList.remove('is-removing');
-        layer.removeAttribute('src');
-        layer.src = mannequinUrl();
       };
-      if (!animate || !motionAllowed()) finish();
-      else setTimeout(finish, 320);
+      if (!motion || layer.hidden) return finish();
+      layer.classList.add('is-removing');
+      layerTimers.set(layer, setTimeout(finish, 300));
       return;
     }
+
     const next = lookUrl(id);
-    const same = wasOn && layer.getAttribute('src')?.endsWith(id + '.webp');
-    if (same) return;
     const show = () => {
+      if (layer.dataset.want !== id) return;
+      layer.classList.remove('is-removing', 'is-dressing', 'is-on');
       layer.hidden = false;
+      // Показываем слой только после загрузки картинки — иначе на миг виден пустой кадр.
+      const reveal = () => {
+        if (layer.dataset.want !== id) return;
+        if (motion) {
+          void layer.offsetWidth;
+          layer.style.setProperty('--dress-delay', `${delay}ms`);
+          layer.classList.add('is-dressing', 'is-on');
+          delay += 110;
+        } else layer.classList.add('is-on');
+      };
       layer.src = next;
-      layer.classList.remove('is-removing');
-      if (animate && motionAllowed()) {
-        layer.classList.remove('is-on', 'is-dressing');
-        void layer.offsetWidth;
-        layer.style.setProperty('--dress-delay', `${delay}ms`);
-        layer.classList.add('is-dressing', 'is-on');
-        delay += 110;
-      } else {
-        layer.classList.add('is-on');
-      }
+      if (layer.complete && layer.naturalWidth) reveal();
+      else layer.decode().then(reveal, reveal);
     };
-    if (wasOn && animate && motionAllowed()) {
+    if (shownId && motion) {
+      layer.classList.remove('is-dressing');
       layer.classList.add('is-removing');
-      setTimeout(show, 180);
+      layerTimers.set(layer, setTimeout(show, 180));
       delay += 40;
     } else show();
   });
@@ -377,6 +390,18 @@ function render(target = route()) {
   greetCards(signal);
 }
 
+// Появление страницы: блоки поднимаются по очереди. На карточке товара двигается
+// только описание — вешалку в это время ведёт перелёт View Transitions.
+function enterPage(page) {
+  const main = document.querySelector('#content');
+  if (!main || !motionAllowed()) return;
+  main.classList.remove('is-entering');
+  main.dataset.enter = page === 'product' ? 'detail' : 'page';
+  void main.offsetWidth;
+  main.classList.add('is-entering');
+  setTimeout(() => main.classList.remove('is-entering'), 1200);
+}
+
 // Переход между страницами. Вещь, по которой кликнули, перелетает на вешалку
 // карточки товара (и обратно в сетку), а повиснув — качается.
 function navigate() {
@@ -389,6 +414,7 @@ function navigate() {
 
   const swap = () => {
     render(to);
+    enterPage(to.page);
     const back = from.page === 'product' && to.page !== 'product';
     window.scrollTo({ top: back ? scrollMemory.get(scrollKey(to)) || 0 : 0, behavior: 'instant' });
     if (!productId) return null;
@@ -442,10 +468,24 @@ app.addEventListener('click', (event) => {
     if (!product || !size) return;
     addToCart(product, size);
     add.innerHTML = `Добавлено в корзину ${icon('bag')}`;
+    add.classList.remove('is-added');
+    void add.offsetWidth;
+    add.classList.add('is-added');
+    clearTimeout(add.resetTimer);
+    add.resetTimer = setTimeout(() => {
+      if (add.isConnected) add.innerHTML = `Добавить в корзину ${icon('arrow')}`;
+    }, 1800);
     syncBadge();
+    document.querySelectorAll('.bag-count').forEach((badge) => {
+      badge.classList.remove('is-bumped');
+      void badge.offsetWidth;
+      badge.classList.add('is-bumped');
+    });
   } else if (quantity) {
     changeQuantity(quantity.dataset.id, quantity.dataset.size, Number(quantity.dataset.quantity));
+    const y = window.scrollY;
     render();
+    window.scrollTo({ top: y, behavior: 'instant' });
   } else if (lookAction) {
     if (lookAction.dataset.look === 'build') {
       currentLook = buildLook();
@@ -467,6 +507,23 @@ app.addEventListener('click', (event) => {
     lookSlot = lookTab.dataset.lookSlot;
     refreshLookPanel(pageListeners?.signal);
   }
+});
+
+// Меню закрывается по ссылке (даже если это текущая страница), Escape и клику мимо.
+function closeMenu({ focus = false } = {}) {
+  const panel = document.querySelector('#menu-panel');
+  const button = document.querySelector('[data-action="menu"]');
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  button?.setAttribute('aria-expanded', 'false');
+  button?.setAttribute('aria-label', 'Открыть меню');
+  if (focus) button?.focus();
+}
+document.addEventListener('click', (event) => {
+  if (event.target.closest?.('#menu-panel a') || !event.target.closest?.('.site-header')) closeMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMenu({ focus: true });
 });
 
 window.addEventListener('hashchange', navigate);

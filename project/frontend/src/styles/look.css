@@ -319,13 +319,6 @@
     font-size: 12px;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .look-layer.is-dressing,
-    .look-layer.is-removing {
-      animation: none;
-    }
-  }
-
   .look-panel {
     margin-top: 18px;
   }
@@ -354,3 +347,11 @@
   }
 }
 
+
+/* Вне медиазапроса ширины: раньше правило работало только на телефоне. */
+@media (prefers-reduced-motion: reduce) {
+  .look-layer.is-dressing,
+  .look-layer.is-removing {
+    animation: none;
+  }
+}
